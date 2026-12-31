@@ -55,6 +55,16 @@ A second version of the recordings can be added, for example the output of a spe
 
 Every snippet is extracted from both versions, covering the same time range.
 
+### Optional: exclude likely mistakes in the transcript
+
+If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
+transcribes the recordings as well. Errors that both models share are excluded and listed separately. Some words that
+are difficult for both models are excluded too.
+
+### Optional: extract all sentences
+
+With `--all-sentences`, snaippets divides the complete recordings into sentences, with or without errors.
+
 ## What the snippets are for
 
 - **Acoustic analysis.** Measure noise, reverberation or bandwidth of the affected sentences.
@@ -65,12 +75,19 @@ Every snippet is extracted from both versions, covering the same time range.
 
 The snippets load as a Hugging Face audio dataset.
 
+## Use with a complete processing chain
+
+Speech recognition is usually one step of several, next to voice activity detection, enhancement or speaker recognition.
+snaippets starts with a single model, but it only needs recognised words with their times. A complete chain can be
+connected through a small Python class and is then evaluated as a whole. Chains that can be configured without code,
+and labels such as speaker or type of noise, are planned. See section 15 of the specification.
+
 ## Planned usage
 
 ```
 snaippets --audio recordings/ --transcripts transcripts/ --out report/
 
-# optional: --enhanced enhanced/
+# optional: --enhanced enhanced/  --check-reference  --all-sentences
 ```
 
 A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`.
@@ -84,7 +101,7 @@ report/
   index.html          overview with filters and audio playback
 ```
 
-See the [specification](docs/2026-12-31-spec.md) for technical details.
+See the [specification](docs/2026-12-30-initial-spec.md) for technical details.
 
 ## Limits
 
