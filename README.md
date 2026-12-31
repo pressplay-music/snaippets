@@ -1,74 +1,102 @@
 # snaippets
 
-**Find the moments where speech recognition fails, and cut them out as short, comparable audio snippets.**
+**Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
+for further analysis.**
 
 > Status: early design. Nothing described here is implemented yet.
 
-## What it does
-
-You provide clean recordings, degraded versions of the same recordings, and their transcripts.
-snaippets runs a speech-to-text model on the audio, finds the words that were recognised in the
-clean version but not in the degraded one, and saves about two seconds of audio around each of them.
-
-You can also provide a third version: the degraded audio after a speech enhancement model has
-processed it. Every snippet is then labelled by what the enhancement did:
-
-| Label | Degraded | Enhanced |
-|---|---|---|
-| `fixed` | wrong | correct |
-| `broken` | correct | wrong |
-| `still_failing` | wrong | wrong |
-
-Words that are already wrong in the clean recording are set aside, because the degradation did not
-cause those errors.
-
 ## The problem
 
-Word error rate tells you *how often* recognition fails. It does not tell you *where*, or what the
-audio sounded like at that moment. An average can also hide a trade-off: an enhancement model may
-repair many words while damaging others that were understood before.
+Evaluating a speech-to-text model produces a word error rate and, with the right tools, a list of wrong
+words. Both are text. Analysing the errors requires the matching audio: measuring its noise level or
+reverberation, comparing processing methods, or building a test set from it.
 
-Finding these moments by hand means comparing transcripts, searching for the position in each file
-and cutting the audio. That does not scale beyond a handful of recordings.
+An evaluation does not provide this audio. The errors are spread over recordings that last minutes or
+hours, and three things are needed to extract them:
 
-## Why snippets are useful
+- **The position of each error.** Reference transcripts often contain no times. A recogniser returns times
+  only for words it recognised, so a missing word has no position.
+- **A usable section of audio.** A fixed window around a word cuts through the surrounding speech and has
+  no matching reference text.
+- **Labels.** Without the type of error and the expected text, a folder of audio files cannot be filtered
+  or evaluated.
 
-- **Listen to the failure.** Two seconds of clean, degraded and enhanced audio side by side are
-  quick to compare by ear or in a spectrogram.
-- **Analyse the cause.** Because the clean version is known, each snippet can be examined for noise
-  level, missing frequency bands, dropouts or processing artifacts.
-- **Choose what to simulate or record next.** The snippets show the conditions a model struggles with
-  most. That can guide which acoustic scenes deserve more variations in a dataset. Snippets used
-  this way should not also serve as evaluation data.
-- **Compare model versions.** Running the same recordings through two versions of an enhancement
-  model shows which words improved and which got worse.
+A test set can contain hundreds of errors, which rules out doing this by hand.
+
+## What it does
+
+snaippets takes long recordings and their reference transcripts. It runs a speech-to-text model, aligns the
+result with the reference, and extracts every sentence that contains at least one error.
+
+Each snippet consists of:
+
+- the audio of one complete sentence, with unmodified samples,
+- the reference text and the recognised text of this sentence,
+- the type, position and expected word of every error in it.
+
+In addition, snaippets reports the word error rate in total, per recording and per error type.
+
+| Error type | Meaning                                            |
+| ---------- | -------------------------------------------------- |
+| `replaced` | a different word was recognised                    |
+| `missing`  | the word was not recognised                        |
+| `invented` | a word was recognised that is not in the reference |
+
+### Optional: compare a processed version
+
+A second version of the recordings can be added, for example the output of a speech enhancement model. Each
+`replaced` or `missing` word is then also labelled by the effect of the processing:
+
+| Label           | Original | Enhanced |
+| --------------- | -------- | -------- |
+| `fixed`         | wrong    | correct  |
+| `broken`        | correct  | wrong    |
+| `still_failing` | wrong    | wrong    |
+
+Every snippet is extracted from both versions, covering the same time range.
+
+## What the snippets are for
+
+- **Acoustic analysis.** Measure noise, reverberation or bandwidth of the affected sentences.
+- **Evaluation of enhancement models.** Separate the errors a model repairs from those it introduces.
+- **Regression tests.** Check whether a new recogniser still fails on known sentences.
+- **Data selection.** Identify conditions that are missing in a training set. Snippets used this way should
+  not also serve as evaluation data.
+
+The snippets load as a Hugging Face audio dataset.
 
 ## Planned usage
 
 ```
-snaippets --clean clean/ --degraded degraded/ --enhanced enhanced/ \
-             --transcripts transcripts.jsonl --out report/
+snaippets --audio recordings/ --transcripts transcripts/ --out report/
+
+# optional: --enhanced enhanced/
 ```
+
+A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`.
 
 ```
 report/
-  broken/0012_clean.wav
-  broken/0012_degraded.wav
-  broken/0012_enhanced.wav
-  metadata.jsonl
-  index.html
+  snippets/0012_original.wav
+  snippets/0013_original.wav
+  metadata.jsonl      texts, errors, labels and positions of each snippet
+  summary.json        error rates, settings and versions
+  index.html          overview with filters and audio playback
 ```
 
-`metadata.jsonl` lists the expected word, the recognised word, the source file, the position and the
-label of each snippet. `index.html` lets you listen to all versions side by side in a browser.
-
-See [docs/design.md](docs/design.md) for the full design.
+See the [specification](docs/2026-12-31-spec.md) for technical details.
 
 ## Limits
 
-- Clean and degraded files must contain the same speech and line up in time.
+- A reference transcript is required. Mistakes in it appear as recognition errors, and with a good recogniser they
+  can be a considerable share. Check the snippets before drawing conclusions from them.
+- Repeated and broken-off words ("I, I will") that the recogniser leaves out are not counted as errors by default.
+- Sentences are identified by punctuation. Without punctuation, recordings are divided at pauses.
+- Snippet boundaries depend on the word times of the recogniser. If the first or last word of a sentence was
+  not recognised, the boundary is an estimate.
+- snaippets locates errors. It does not determine their cause.
 - Results depend on the speech-to-text model. A word one model misses may be recognised by another.
-- Some words are borderline: a tiny change in the audio can flip the result, so single labels can be
-  chance.
-- A snippet shows where recognition failed. It does not prove why.
-- Training models and automatic diagnosis of the acoustic cause are out of scope.
+- Some words are borderline: a tiny change in the audio can flip the result, so single errors can be chance.
+- Snippets contain only sentences one model got wrong. An error rate measured on them is not representative.
+  Use the full recordings to compare models.
+- Files that contain only one sentence gain little, because they are already snippets.
