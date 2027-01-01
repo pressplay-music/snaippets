@@ -395,12 +395,20 @@ is reported.
 If the reference is wrong at some point, a second, better recogniser usually hears the same as the first one. With
 `--check-reference`, the original version is therefore also transcribed by a second model and compared with the
 reference as described in 8.3. An error is excluded if the second model has the same error: the same type and the same
-recognised word at the same position in the reference.
+recognised word at the same position in the reference. The position is the word in the reference, not the token, because
+joining words with different spaces (8.3) can change the token numbers of one model. Both models must differ.
 
 - Excluded errors are listed in `excluded.jsonl` and are not deleted. A sentence without any remaining error produces no
   snippet.
-- `summary.json` contains the error rates with and without the excluded errors.
+- `summary.json` contains the error rates of all errors in `error_rates`, and without the excluded errors in
+  `reference_check`. Both use the same number of words.
+- The HTML page shows both rates and lists the excluded errors with their sentences.
 - The step uses the existing recogniser, cache and comparison. It adds one transcription per recording.
+
+**Result on the two example calls** (`small.en`, checked with `large-v3-turbo`, 2027-01-01): 176 of 320 errors were
+excluded and 81 of 147 snippets remained. The word error rate fell from 4.9 % to 2.4 % and from 8.3 % to 3.5 %. Judged by
+their context, many excluded errors are mistakes in the reference, such as "cores" for "crores". Some are real errors of
+both models, such as "Store 1" for "Star 1".
 
 **Limits.** Words that are so hard that both models make the same mistake are excluded as well. Excluded errors must
 therefore not be read as proven mistakes in the reference. The reference is never changed. The step is off by default,

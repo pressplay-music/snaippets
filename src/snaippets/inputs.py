@@ -5,7 +5,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from snaippets.text import BRACKETS
+from snaippets.text import tokenize
 
 SUPPORTED = {
     ".wav",
@@ -75,7 +75,7 @@ def load_recordings(audio: Path, transcripts: Path) -> tuple[list[Recording], in
         except UnicodeDecodeError:
             problems.append(f"{texts[id]}: not a valid UTF-8 text file")
             continue
-        if not any(character.isalnum() for character in BRACKETS.sub("", reference)):
+        if not tokenize(reference.split()):
             problems.append(f"{texts[id]}: the transcript contains no words")
             continue
         recordings.append(Recording(id, reference, paths[0]))

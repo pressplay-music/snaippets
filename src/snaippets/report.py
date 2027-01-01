@@ -12,19 +12,28 @@ from snaippets.snippets import Snippet, WordRange, file_name
 
 
 def write_report(
-    folder: Path, snippets: Sequence[Snippet], summary: Mapping[str, Any], sample_rates: Mapping[str, int]
+    folder: Path,
+    snippets: Sequence[Snippet],
+    summary: Mapping[str, Any],
+    sample_rates: Mapping[str, int],
+    excluded: Sequence[Mapping[str, Any]] | None = None,
 ) -> None:
-    """Write metadata.jsonl, index.html and summary.json. sample_rates contains one rate per recording ID."""
-    folder.mkdir(parents=True, exist_ok=True)
+    """Write metadata.jsonl, index.html, summary.json and, if the reference was checked, excluded.jsonl.
 
-    lines = [
-        json.dumps(_metadata(s, sample_rates[s.recording_id]), ensure_ascii=False) + "\n" for s in snippets
-    ]
-    (folder / "metadata.jsonl").write_text("".join(lines), encoding="utf-8")
+    sample_rates contains one rate per recording ID.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    _write_lines(folder / "metadata.jsonl", [_metadata(s, sample_rates[s.recording_id]) for s in snippets])
+    if excluded is not None:
+        _write_lines(folder / "excluded.jsonl", excluded)
 
     environment = Environment(loader=PackageLoader("snaippets"), autoescape=True, undefined=StrictUndefined)
     page = environment.get_template("index.html.j2").render(
-        summary=summary, entries=[_entry(snippet) for snippet in snippets], error_types=ERROR_TYPES
+        summary=summary,
+        check=summary.get("reference_check"),
+        entries=[_entry(snippet) for snippet in snippets],
+        excluded=[{**row, "time": _clock(row["start"])} for row in excluded or ()],
+        error_types=ERROR_TYPES,
     )
     (folder / "index.html").write_text(page, encoding="utf-8")
 
@@ -32,6 +41,10 @@ def write_report(
     content = {**summary, "files": sorted(files | {"summary.json"})}
     text = json.dumps(content, indent=2, ensure_ascii=False) + "\n"
     (folder / "summary.json").write_text(text, encoding="utf-8")
+
+
+def _write_lines(path: Path, rows: Iterable[Mapping[str, Any]]) -> None:
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
 
 
 def _audio(snippet: Snippet) -> str:

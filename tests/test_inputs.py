@@ -110,3 +110,10 @@ def test_missing_folders(tmp_path):
     with pytest.raises(InputError) as caught:
         load_recordings(tmp_path / "x", tmp_path / "y")
     assert len(caught.value.problems) == 2
+
+
+def test_transcript_with_nothing_but_fillers_has_no_words(audio, transcripts, write_audio):
+    write_audio(audio / "a.wav")
+    (transcripts / "a.txt").write_text("Um, uh. Mhm.")
+    with pytest.raises(InputError, match="no words"):
+        load_recordings(audio, transcripts)

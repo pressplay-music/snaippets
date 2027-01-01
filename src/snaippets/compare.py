@@ -1,7 +1,8 @@
 """Compare recognised text with its reference, word by word. Needs no audio and no model."""
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from snaippets.recogniser import Transcript
@@ -74,6 +75,33 @@ def error_rates(comparisons: Iterable[Comparison]) -> dict[str, float]:
     found = [error.type for comparison in comparisons for error in comparison.errors]
     rates: dict[str, float] = {type: found.count(type) / words if words else 0.0 for type in ERROR_TYPES}
     return {"wer": len(found) / words if words else 0.0, **rates}
+
+
+def shared_errors(first: Comparison, second: Comparison) -> set[int]:
+    """Return the positions in first.errors of the errors that the second model made as well.
+
+    If two models hear the same word at the same place, the reference is probably wrong there.
+    """
+    available = Counter(_place(second, error) for error in second.errors)
+    shared = set()
+    for position, error in enumerate(first.errors):
+        place = _place(first, error)
+        if available[place] > 0:
+            available[place] -= 1
+            shared.add(position)
+    return shared
+
+
+def without(comparison: Comparison, positions: Collection[int]) -> Comparison:
+    """Return the comparison without the errors at these positions."""
+    return replace(comparison, errors=tuple(e for n, e in enumerate(comparison.errors) if n not in positions))
+
+
+def _place(comparison: Comparison, error: Error) -> tuple[int | None, str | None, str | None]:
+    """Identify an error by its word in the reference, because token numbers can differ between two models."""
+    is_last = error.ref_index == len(comparison.ref)
+    word = None if is_last else comparison.ref[error.ref_index].first_word
+    return word, error.expected, error.heard
 
 
 def _stutters(words: Sequence[str], ref: Sequence[Token], matches: Sequence[int | None]) -> set[int]:

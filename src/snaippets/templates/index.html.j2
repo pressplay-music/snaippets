@@ -34,6 +34,7 @@
                        background: var(--card); color: inherit; font: inherit; }
   article { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   article[hidden] { display: none; }
+  details { margin: 0 0 1rem; } summary { cursor: pointer; } li { margin: .35rem 0; }
   header { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
   header .soft { overflow-wrap: anywhere; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .6rem 0 .8rem; }
@@ -48,15 +49,18 @@
 <body>
 <h1>snaippets report</h1>
 <p class="soft">{{ summary.snippets }} snippets from {{ summary.sentences }} sentences in {{ summary.recordings }}
-  recording{{ "" if summary.recordings == 1 else "s" }}. Recogniser: {{ summary.recogniser.backend }}, {{ summary.recogniser.model }}.</p>
+  recording{{ "" if summary.recordings == 1 else "s" }}. Recogniser: {{ summary.recogniser.backend }}, {{ summary.recogniser.model }}.
+  {%- if check %} Reference checked with {{ check.recogniser.model }}.{% endif %}</p>
 
 <table>
-  <tr><th>Words</th><th>Number</th><th>Rate</th></tr>
+  <tr><th>Words</th><th>Number</th><th>Rate</th>{% if check %}<th>After check</th><th>Rate</th>{% endif %}</tr>
   {%- for type in error_types %}
-  <tr><td><span class="tag {{ type }}">{{ type }}</span></td><td>{{ summary.errors[type] }}</td><td>{{ percent(summary.error_rates.total[type]) }}</td></tr>
+  <tr><td><span class="tag {{ type }}">{{ type }}</span></td><td>{{ summary.errors[type] }}</td><td>{{ percent(summary.error_rates.total[type]) }}</td>
+    {%- if check %}<td>{{ check.errors[type] }}</td><td>{{ percent(check.error_rates.total[type]) }}</td>{% endif %}</tr>
   {%- endfor %}
-  <tr><td>Word error rate</td><td>{{ summary.errors.values() | sum }}</td><td>{{ percent(summary.error_rates.total.wer) }}</td></tr>
-  <tr><td class="soft">Not counted</td><td>{{ summary.uncounted }}</td><td></td></tr>
+  <tr><td>Word error rate</td><td>{{ summary.errors.values() | sum }}</td><td>{{ percent(summary.error_rates.total.wer) }}</td>
+    {%- if check %}<td>{{ check.errors.values() | sum }}</td><td>{{ percent(check.error_rates.total.wer) }}</td>{% endif %}</tr>
+  <tr><td class="soft">Not counted</td><td>{{ summary.uncounted }}</td><td></td>{% if check %}<td></td><td></td>{% endif %}</tr>
 </table>
 
 {% if summary.recordings > 1 -%}
@@ -68,6 +72,18 @@
     <tr><td>{{ id }}</td><td>{{ percent(rates.wer) }}</td>{% for type in error_types %}<td>{{ percent(rates[type]) }}</td>{% endfor %}</tr>
     {%- endfor %}
   </table>
+</details>
+{%- endif %}
+
+{% if excluded -%}
+<details>
+  <summary>{{ excluded | length }} excluded errors: both models heard the same, so the reference may be wrong</summary>
+  <ul>
+    {%- for row in excluded %}
+    <li><mark class="{{ row.type }}">{{ row.expected or "nothing" }} → {{ row.heard_original or "nothing" }}</mark>
+      {{ row.text }} <span class="soft">{{ row.recording }}, {{ row.time }}</span></li>
+    {%- endfor %}
+  </ul>
 </details>
 {%- endif %}
 

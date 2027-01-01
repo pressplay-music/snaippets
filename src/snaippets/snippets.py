@@ -1,7 +1,6 @@
 """Decide which part of a recording each sentence with an error covers, and write it to a file."""
 
 from collections.abc import Iterator, Sequence
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -78,10 +77,9 @@ def plan_snippets(
     duration: float,
     padding: float = 0.5,
     max_length: float = 30.0,
-    excluded: AbstractSet[int] = frozenset(),
     first_number: int = 1,
 ) -> tuple[list[Snippet], list[Skipped]]:
-    """Return one snippet per sentence with an error. excluded contains positions in comparison.errors."""
+    """Return one snippet per sentence with an error."""
     heard_spans = _heard_spans(comparison.hyp, transcript.words, duration)
     spans = _reference_spans(comparison.matches, heard_spans, duration)
 
@@ -89,9 +87,7 @@ def plan_snippets(
     # so that a word invented during a pause lies inside the snippet that reports it.
     errors: dict[int, list[Error]] = {}
     extended = list(spans)
-    for position, error in enumerate(comparison.errors):
-        if position in excluded:
-            continue
+    for error in comparison.errors:
         owner = error.ref_index
         if error.hyp_index is not None and error.type == "invented":
             span = heard_spans[error.hyp_index]
@@ -137,6 +133,26 @@ def plan_snippets(
             )
         )
     return snippets, skipped
+
+
+def locate_errors(
+    recording: Recording, comparison: Comparison, transcript: Transcript, duration: float
+) -> list[tuple[str, Span]]:
+    """Return the sentence and the time of every error."""
+    heard_spans = _heard_spans(comparison.hyp, transcript.words, duration)
+    spans = _reference_spans(comparison.matches, heard_spans, duration)
+    sentences = split_sentences(recording.reference)
+    located = []
+    for error in comparison.errors:
+        owner, span = error.ref_index, None
+        if error.hyp_index is not None:
+            span = heard_spans[error.hyp_index]
+            if error.type == "invented":
+                owner = _closer_token(error.ref_index, span, spans)
+        word = comparison.ref[owner].first_word
+        sentence = next(sentence.text for sentence in sentences if word <= sentence.last_word)
+        located.append((sentence, span or spans[owner]))
+    return located
 
 
 def file_name(snippet: Snippet) -> str:

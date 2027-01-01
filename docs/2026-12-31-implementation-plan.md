@@ -74,10 +74,10 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 **Files:** `src/snaippets/snippets.py`, `tests/test_locate.py`
 
-**Produces:** `Span(start, end, estimated)`; `LocatedError(error: Error, span: Span, text_words, heard_words)` (word positions in the texts of the snippet); `Snippet(id, recording_id, text, heard, start, end, errors: tuple[LocatedError, ...])`; `Skipped(recording_id, text, reason)`; `plan_snippets(recording, comparison, transcript, duration, padding=0.5, max_length=30.0, excluded=frozenset(), first_number=1) -> tuple[list[Snippet], list[Skipped]]`
+**Produces:** `Span(start, end, estimated)`; `LocatedError(error: Error, span: Span, text_words, heard_words)` (word positions in the texts of the snippet); `Snippet(id, recording_id, text, heard, start, end, errors: tuple[LocatedError, ...])`; `Skipped(recording_id, text, reason)`; `plan_snippets(recording, comparison, transcript, duration, padding=0.5, max_length=30.0, first_number=1) -> tuple[list[Snippet], list[Skipped]]`
 
 - [x] Tests: missing word between, before and after recognised words; two missing words at a sentence break get half the gap each and the snippets do not overlap; an invented word 2 s after its sentence lies inside the snippet; gap of 0.4 s cuts at 0.2 s, gap of 3 s cuts at 0.5 s, gap of 0 cuts between the words; file boundaries; several errors give one snippet; overlapping word times keep `start <= end`; an unrecognised sentence with less than 0.1 s per word is skipped as `no_position`; a 70 s text without punctuation is divided at its longest pauses, each part at most 30 s
-- [x] Implement. First make word times non-decreasing. Extend each sentence by its invented words. The cut is `min(end + padding, (end + next_start) / 2)`, mirrored for the start. `excluded` holds positions in `comparison.errors`
+- [x] Implement. First make word times non-decreasing. Extend each sentence by its invented words. The cut is `min(end + padding, (end + next_start) / 2)`, mirrored for the start.
 
 ### Task 5: Write audio and report
 
@@ -112,10 +112,10 @@ No script is needed: `download.py` and the `snaippets` command are enough.
 
 **Files:** modify `compare.py`, `pipeline.py`, `cli.py`, `report.py`; `tests/test_reference_check.py`
 
-**Produces:** `shared_errors(first: Comparison, second: Comparison) -> frozenset[int]`: positions in `first.errors` with the same type, `ref_index` and `heard` in `second`
+**Produces:** `shared_errors(first: Comparison, second: Comparison) -> set[int]`: positions in `first.errors` with the same expected and heard word at the same place in `second`; `without(comparison, positions) -> Comparison`, which replaces the `excluded` parameter of `plan_snippets`
 
-- [ ] Tests: same error is excluded; a different heard word is kept; a sentence with one of two errors excluded keeps its snippet; `excluded.jsonl` lists the excluded ones; the summary has rates with and without them
-- [ ] Implement with `large-v3-turbo` by default (`--check-model`), then run it on the example
+- [x] Tests: same error is excluded; a different heard word is kept; a sentence with one of two errors excluded keeps its snippet; `excluded.jsonl` lists the excluded ones; the summary has rates with and without them
+- [x] Implement with `large-v3-turbo` by default (`--check-model`), then run it on the example
 
 ### Task 9: Make it shareable
 

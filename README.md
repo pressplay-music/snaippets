@@ -3,8 +3,8 @@
 **Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
 for further analysis.**
 
-> Status: in development. The `snaippets` command works. `--check-reference` and a quality check on real recordings are
-> still missing. See the [implementation plan](docs/2026-12-31-implementation-plan.md).
+> Status: in development. The `snaippets` command works, a final check of the documentation is still missing. See the
+> [implementation plan](docs/2026-12-31-implementation-plan.md).
 
 ## Setup
 
@@ -68,7 +68,7 @@ Every snippet is extracted from both versions, covering the same time range.
 
 ### Optional: exclude likely mistakes in the transcript
 
-If the transcript is wrong, a correct result counts as an error. With `--check-reference` (not implemented yet), a second, larger model
+If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
 transcribes the recordings as well. Errors that both models share are excluded and listed separately. Some words that
 are difficult for both models are excluded too.
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from snaippets.compare import compare
+from snaippets.compare import compare, without
 from snaippets.inputs import Recording
 from snaippets.recogniser import Transcript, Word
 from snaippets.snippets import plan_snippets
@@ -12,9 +12,9 @@ def plan(reference, heard, duration=100.0, exclude=(), **options):
     """heard is a list of (text, start, end)."""
     words = tuple(Word(text, start, end, None) for text, start, end in heard)
     transcript = Transcript(" ".join(word.text for word in words), words)
-    comparison = compare(reference, transcript)
+    comparison = without(compare(reference, transcript), exclude)
     recording = Recording("call", reference, Path("call.wav"))
-    return plan_snippets(recording, comparison, transcript, duration, excluded=frozenset(exclude), **options)
+    return plan_snippets(recording, comparison, transcript, duration, **options)
 
 
 def spoken(text, start, step=0.5):

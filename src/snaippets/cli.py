@@ -23,6 +23,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             options.transcripts,
             options.out,
             FasterWhisper(options.model),
+            checker=FasterWhisper(options.check_model) if options.check_reference else None,
             padding=options.padding,
             max_length=options.max_length,
             ignore_stutters=not options.count_stutters,
@@ -60,6 +61,17 @@ def _parser() -> argparse.ArgumentParser:
         "--model", default="small.en", help="Whisper model name or local folder (default: %(default)s)"
     )
     parser.add_argument(
+        "--check-reference",
+        action="store_true",
+        help="exclude errors that a second model makes as well, which are often mistakes in the transcript",
+    )
+    parser.add_argument(
+        "--check-model",
+        default="large-v3-turbo",
+        metavar="MODEL",
+        help="model for --check-reference (default: %(default)s)",
+    )
+    parser.add_argument(
         "--padding",
         type=float,
         default=0.5,
@@ -90,6 +102,10 @@ def _describe(summary: dict[str, Any], out: Path) -> str:
         *(f"  {type:9} {errors[type]:6}  {rates[type]:.1%}" for type in errors),
         f"{summary['snippets']} snippet(s) from {summary['sentences']} sentence(s)",
     ]
+    if "reference_check" in summary:
+        check = summary["reference_check"]
+        rate = check["error_rates"]["total"]["wer"]
+        lines.insert(-1, f"{check['excluded']} error(s) excluded by the second model, {rate:.1%} remain")
     if summary["skipped"]:
         lines.append(f"{len(summary['skipped'])} sentence(s) skipped, see summary.json")
     if summary["ignored_transcripts"]:
