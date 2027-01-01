@@ -88,3 +88,32 @@ def test_rates_are_totals_over_all_recordings():
     assert rates["replaced"] == pytest.approx(1 / 10)
     assert rates["invented"] == pytest.approx(1 / 10)
     assert rates["wer"] == pytest.approx(3 / 10)
+
+
+@pytest.mark.parametrize(
+    ("reference", "recognised"),
+    [
+        ("Our cashflow is good.", "our cash flow is good"),
+        ("A water mark here.", "a watermark here"),
+        ("The macroclimate and the cap backs", "the macro climate and the capbacks"),
+    ],
+)
+def test_same_letters_with_other_spaces_are_no_error(reference, recognised):
+    result = compare(reference, heard(recognised))
+    assert result.errors == ()
+    assert result.counted_words == len(reference.split())
+
+
+def test_joined_words_keep_the_time_of_all_their_parts():
+    result = compare("Our cashflow is good.", heard("our cash flow is good"))
+    match = result.hyp[result.matches[1]]
+    assert (match.text, match.first_word, match.last_word) == ("cashflow", 1, 2)
+
+
+def test_errors_next_to_differently_spaced_words_are_kept():
+    result = compare("We saw a water mark there.", heard("we saw the watermark here"))
+    assert errors(result) == [("replaced", "a", "the"), ("replaced", "there", "here")]
+
+
+def test_numbers_with_other_spaces_stay_an_error():
+    assert compare("It was 10 5 then.", heard("it was 105 then")).errors != ()

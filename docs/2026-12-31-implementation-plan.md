@@ -102,9 +102,10 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 ### Task 7: Real example and quality check
 
-**Files:** `examples/earnings21/run.py`
+No script is needed: `download.py` and the `snaippets` command are enough.
 
-- [ ] Run the tool on call `4386541` and repeat the 20-snippet boundary check as text with `faster-whisper`
+- [x] Run the tool on call `4386541` and repeat the 20-snippet boundary check as text with `faster-whisper`
+- [x] Add a second call with accented speech, `4481221` from Earnings-22, and a rule for words that differ only in their spaces
 - [ ] Listen to ten snippets per error type (or all, if fewer): complete sentence, matching text, error included. Fix what this shows before continuing
 
 ### Task 8: `--check-reference`

@@ -13,3 +13,12 @@ you|1|||.|LC|[]|[]
 
 def test_transcript_table_becomes_plain_text():
     assert to_text(TABLE) == 'Good morning, everyone.\n\nThank you. <inaudible>.\n\n"Yes\n'
+
+
+def test_table_of_the_second_dataset_has_an_extra_column():
+    table = """token|speaker|ts|endTs|punctuation|prepunctuation|case|tags
+He|0|||,||UC|[]
+said|0|||:||LC|[]
+yes|0|||."|"|LC|[]
+"""
+    assert to_text(table) == 'He, said: "yes."\n'

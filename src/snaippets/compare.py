@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from snaippets.recogniser import Transcript
-from snaippets.text import Token, align, bracket_gaps, tokenize
+from snaippets.text import Token, align, bracket_gaps, tokenize, unify_spaces
 
 ErrorType = Literal["replaced", "missing", "invented"]
 ERROR_TYPES: tuple[ErrorType, ...] = ("replaced", "missing", "invented")
@@ -32,8 +32,8 @@ class Comparison:
 
 def compare(reference: str, transcript: Transcript, ignore_stutters: bool = True) -> Comparison:
     words = reference.split()
-    ref = tokenize(words)
-    hyp = tokenize([word.text for word in transcript.words])
+    original = tokenize(words)
+    ref, hyp = unify_spaces(original, tokenize([word.text for word in transcript.words]))
     gaps = bracket_gaps(words, ref)
 
     matches: list[int | None] = [None] * len(ref)
@@ -63,7 +63,7 @@ def compare(reference: str, transcript: Transcript, ignore_stutters: bool = True
         matches=tuple(matches),
         errors=counted,
         uncounted=speech_at_brackets + len(errors) - len(counted),
-        counted_words=len(ref) - len(stutters),
+        counted_words=len(original) - len(stutters),
     )
 
 

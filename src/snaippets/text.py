@@ -99,9 +99,62 @@ def bracket_gaps(words: Sequence[str], tokens: Sequence[Token]) -> set[int]:
     return gaps
 
 
+def unify_spaces(reference: Sequence[Token], other: Sequence[Token]) -> tuple[list[Token], list[Token]]:
+    """Join tokens that have the same letters but different spaces, such as "cashflow" and "cash flow"."""
+    joined: tuple[list[Token], list[Token]] = ([], [])
+    for equal, a1, a2, b1, b2 in _sections([t.text for t in reference], [t.text for t in other]):
+        a, b = reference[a1:a2], other[b1:b2]
+        if not equal:
+            a, b = _join_same_letters(a, b)
+        joined[0].extend(a)
+        joined[1].extend(b)
+    return joined
+
+
 def align(reference: Sequence[str], other: Sequence[str]) -> list[jiwer.AlignmentChunk]:
     """Align two lists of tokens. No token may contain a space."""
     return jiwer.process_words(" ".join(reference), " ".join(other)).alignments[0]
+
+
+def _join_same_letters(a: Sequence[Token], b: Sequence[Token]) -> tuple[list[Token], list[Token]]:
+    a_texts, b_texts = [token.text for token in a], [token.text for token in b]
+    a_joined: list[Token] = []
+    b_joined: list[Token] = []
+    i = used = 0
+    while i < len(a):
+        for k in range(used, len(b)):
+            sizes = _same_letters(a_texts, i, b_texts, k)
+            if sizes:
+                b_joined += [*b[used:k], _join(b[k : k + sizes[1]])]
+                used = k + sizes[1]
+                a_joined.append(_join(a[i : i + sizes[0]]))
+                i += sizes[0]
+                break
+        else:
+            a_joined.append(a[i])
+            i += 1
+    return a_joined, [*b_joined, *b[used:]]
+
+
+def _same_letters(a: Sequence[str], i: int, b: Sequence[str], k: int) -> tuple[int, int] | None:
+    """Return how many tokens from a[i] and b[k] on form the same letters, if the spaces differ."""
+    left, right = a[i], b[k]
+    i_end, k_end = i + 1, k + 1
+    while left != right:
+        if right.startswith(left) and i_end < len(a):
+            left += a[i_end]
+            i_end += 1
+        elif left.startswith(right) and k_end < len(b):
+            right += b[k_end]
+            k_end += 1
+        else:
+            return None
+    # Different spaces can change the meaning of numbers: "10 5" is not "105".
+    return (i_end - i, k_end - k) if i_end - i != k_end - k and left.isalpha() else None
+
+
+def _join(tokens: Sequence[Token]) -> Token:
+    return Token("".join(token.text for token in tokens), tokens[0].first_word, tokens[-1].last_word)
 
 
 def _clean(text: str) -> list[str]:

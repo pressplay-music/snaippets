@@ -1,7 +1,8 @@
-"""Download calls from the Earnings-21 dataset and convert their transcripts to plain text.
+"""Download calls from the Earnings-21 and Earnings-22 datasets and convert their transcripts to plain text.
 
-Dataset: https://github.com/revdotcom/speech-datasets/tree/main/earnings21 (CC BY-SA 4.0)
-Usage:   uv run python examples/earnings21/download.py [CALL_ID ...]
+Datasets: https://github.com/revdotcom/speech-datasets (CC BY-SA 4.0)
+Usage:    uv run python examples/earnings21/download.py [CALL_ID ...]
+          Calls from Earnings-22 are written as earnings22/CALL_ID, for example earnings22/4481221.
 """
 
 import csv
@@ -10,7 +11,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-SOURCE = "https://raw.githubusercontent.com/revdotcom/speech-datasets/main/earnings21"
+REPOSITORY = "revdotcom/speech-datasets/main"
+TEXT = f"https://raw.githubusercontent.com/{REPOSITORY}"
+# The audio of Earnings-22 is kept in Git LFS, which has its own address.
+AUDIO = {"earnings21": TEXT, "earnings22": f"https://media.githubusercontent.com/media/{REPOSITORY}"}
 DATA = Path(__file__).parent / "data"
 DEFAULT_CALL = "4386541"  # 18 minutes, 5 speakers, 5.5 MB
 
@@ -23,7 +27,7 @@ def to_text(table: str) -> str:
         if row["speaker"] != speaker:
             speaker = row["speaker"]
             paragraphs.append([])
-        paragraphs[-1].append(row["token"] + row["punctuation"])
+        paragraphs[-1].append((row.get("prepunctuation") or "") + row["token"] + row["punctuation"])
     return "\n\n".join(" ".join(words) for words in paragraphs) + "\n"
 
 
@@ -40,7 +44,11 @@ def save(path: Path, content: bytes) -> None:
     partial.replace(path)
 
 
-def download(call: str) -> None:
+def download(name: str) -> None:
+    dataset, _, call = name.rpartition("/")
+    dataset = dataset or "earnings21"
+    if dataset not in AUDIO:
+        sys.exit(f"{name}: unknown dataset, expected one of {', '.join(AUDIO)}")
     audio = DATA / "recordings" / f"{call}.mp3"
     transcript = DATA / "transcripts" / f"{call}.txt"
     if audio.exists() and transcript.exists():
@@ -48,10 +56,10 @@ def download(call: str) -> None:
         return
     print(f"{call}: downloading")
     if not transcript.exists():
-        table = fetch(f"{SOURCE}/transcripts/nlp_references/{call}.nlp").decode("utf-8")
+        table = fetch(f"{TEXT}/{dataset}/transcripts/nlp_references/{call}.nlp").decode("utf-8")
         save(transcript, to_text(table).encode("utf-8"))
     if not audio.exists():
-        save(audio, fetch(f"{SOURCE}/media/{call}.mp3"))
+        save(audio, fetch(f"{AUDIO[dataset]}/{dataset}/media/{call}.mp3"))
 
 
 if __name__ == "__main__":

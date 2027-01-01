@@ -361,6 +361,10 @@ reference, or if it ends with a hyphen in the reference. If no copy of a repeate
 counted as `missing`. Repetitions invented by the recogniser are counted. The setting
 `ignore_stutters = false` disables this rule.
 
+**Different spaces.** Words with the same letters but different spaces, such as "cashflow" and "cash flow", are not an
+error. Both are joined before the comparison. Numbers are excluded, because "10 5" is not "105". Other variants, such as
+different endings, are counted, because they can be real errors.
+
 Errors that are not counted produce no snippet. Their number is reported in `summary.json`.
 
 **Error rates.** The rate of an error type is its number divided by the number of reference tokens, without
@@ -556,6 +560,10 @@ inspected so far. A few passages are marked `<inaudible>` or `<unk>`; they are h
 `examples/earnings21/` contains a script that downloads selected calls, converts the transcripts to plain text and
 runs snaippets. The first example uses call `4386541`: 18 minutes, 5 speakers, 143 sentences, 5.5 MB.
 
+A second example comes from [Earnings-22](https://github.com/revdotcom/speech-datasets/tree/main/earnings22), a dataset of
+accented English with the same licence and nearly the same format: call `4481221` of an Indian company, 21 minutes, 4.9 MB.
+With `small.en`, its word error rate is 8.3 %, compared with 4.9 % for the first call.
+
 No audio from the dataset is published or committed. The README links to the dataset, credits it and reports the
 measured result.
 
@@ -567,8 +575,11 @@ measured result.
 - **Errors:** most were not clear recognition errors. An estimate for the 20 snippets, based on a second transcription
   by a larger model: 7 recognition errors, 6 mistakes in the reference, 4 stutters or spelling variants, 3 unclear.
 
-This check used `mlx-whisper`, while the tool uses `faster-whisper`. The boundary check is repeated with the finished
-tool.
+This check used `mlx-whisper`, while the tool uses `faster-whisper`. It was repeated with the finished tool on 2027-01-01,
+again with `small.en`, which gave 68 snippets and a word error rate of 5.3 %. All 68 were recognised again and compared
+with their reference text. Most differences at the beginning or end were the recognition error itself. At one cut, between
+snippets 0053 and 0054, both sides contained an extra word. 17 of the 136 cuts are at a loud point, less than 10 dB below
+the average level of the snippet. Each of them has a quiet point within 0.25 s.
 
 Consequence: the rules for signs and stutters in 8.2 and 8.3 and the optional check in 8.5 were added. A first test of
 8.5 on the same 20 snippets left 8, of which 6 contain a recognition error, and wrongly excluded one. This number is
