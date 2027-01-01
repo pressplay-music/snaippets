@@ -70,6 +70,14 @@ def test_recogniser_gets_mono_float32_at_the_original_rate(tmp_path, write_audio
     np.testing.assert_allclose(samples, sf.read(path)[0].mean(axis=1), atol=1e-6)
 
 
+def test_mp3_is_read_without_decoder_errors(bursts, decode, monkeypatch, capfd):
+    monkeypatch.setattr("snaippets.audio.BLOCK_SECONDS", 1)
+    recogniser = FakeRecogniser()
+    transcribe_cached(bursts, recogniser, None)
+    assert capfd.readouterr().err == ""
+    np.testing.assert_array_equal(recogniser.calls[0][0], decode(bursts))
+
+
 def test_reading_stops_at_the_real_end_when_the_header_promises_more(tmp_path, write_audio, monkeypatch):
     """The length in an MP3 header can be an estimate, slightly longer than the audio."""
     path, recogniser = write_audio(tmp_path / "a.wav", seconds=1), FakeRecogniser()

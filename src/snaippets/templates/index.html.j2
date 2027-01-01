@@ -5,6 +5,11 @@
     {%- if type %}<mark class="{{ type }}">{{ word }}</mark>{% else %}{{ word }}{% endif -%}
   {%- endfor -%}
 {%- endmacro -%}
+{#- A custom recogniser can have any identity. Without these two names, everything it contains is shown. -#}
+{%- macro name(identity) -%}
+  {%- set known = [identity.backend, identity.model] | select("defined") | join(", ") -%}
+  {{ known or (identity.items() | map("join", " ") | join(", ")) or "unnamed" }}
+{%- endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -49,8 +54,8 @@
 <body>
 <h1>snaippets report</h1>
 <p class="soft">{{ summary.snippets }} snippets from {{ summary.sentences }} sentences in {{ summary.recordings }}
-  recording{{ "" if summary.recordings == 1 else "s" }}. Recogniser: {{ summary.recogniser.backend }}, {{ summary.recogniser.model }}.
-  {%- if check %} Reference checked with {{ check.recogniser.model }}.{% endif %}</p>
+  recording{{ "" if summary.recordings == 1 else "s" }}. Recogniser: {{ name(summary.recogniser) }}.
+  {%- if check %} Reference checked with {{ name(check.recogniser) }}.{% endif %}</p>
 
 <table>
   <tr><th>Words</th><th>Number</th><th>Rate</th>{% if check %}<th>After check</th><th>Rate</th>{% endif %}</tr>

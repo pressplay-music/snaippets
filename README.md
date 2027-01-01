@@ -2,21 +2,9 @@
 
 **Hear what your speech recogniser gets wrong.**
 
-Evaluating a speech-to-text model gives you an error rate and a list of wrong words, but not the matching audio. The
-errors are spread over recordings that last minutes or hours, and the words a model missed have no position at all.
-
+Evaluating a speech-to-text model gives you an error rate and a list of wrong words, but not the matching audio.
 snaippets takes long recordings and their transcripts, recognises the speech, and cuts out every sentence with at least
-one error. Each snippet contains:
-
-- the audio of the complete sentence, with unmodified samples,
-- the reference text and the recognised text,
-- the type, time and expected word of every error.
-
-| Error type | Meaning                                            |
-| ---------- | -------------------------------------------------- |
-| `replaced` | a different word was recognised                    |
-| `missing`  | the word was not recognised                        |
-| `invented` | a word was recognised that is not in the reference |
+one error.
 
 Use the snippets to analyse the acoustic conditions of errors, to test whether a new model still fails on known
 sentences, or to find out what is missing in a training set.
@@ -31,9 +19,7 @@ git clone https://github.com/pressplay-music/snaippets.git
 cd snaippets
 scripts/setup.sh        # installs packages, downloads two example calls
 
-uv run snaippets --audio examples/earnings21/data/recordings \
-                 --transcripts examples/earnings21/data/transcripts \
-                 --out report
+uv run snaippets --audio examples/data/recordings --transcripts examples/data/transcripts --out report
 ```
 
 The first run downloads the Whisper model `small.en` (about 0.5 GB). Then open `report/index.html`:
@@ -41,29 +27,68 @@ The first run downloads the Whisper model `small.en` (about 0.5 GB). Then open `
 ```
 report/
   index.html       error rates, and every snippet with its text, marked errors and a player
-  snippets/        one WAV file per sentence
+  snippets/        one WAV file per sentence, with unmodified samples
   metadata.jsonl   texts, errors and times of each snippet, in the Hugging Face audio folder format
   summary.json     error rates, settings and versions
 ```
 
-For your own recordings, a recording and its transcript need the same name, for example `call_01.wav` and `call_01.txt`.
-WAV, FLAC, MP3, OGG and AIFF are supported.
-`uv run snaippets --help` lists all options, including other Whisper models.
+Every error has a time, the expected word and a type: `replaced` (a different word was recognised), `missing` (the word
+was not recognised) or `invented` (a word was recognised that is not in the reference).
 
-## Mistakes in the transcript
+For your own recordings, a recording and its transcript need the same name, for example `call_01.wav` and `call_01.txt`.
+WAV, FLAC, MP3, OGG and AIFF are supported. `uv run snaippets --help` lists all options.
+
+To load the snippets as a dataset, install `datasets[audio]`, which includes PyTorch and torchcodec, and
+[FFmpeg](https://ffmpeg.org/download.html), which torchcodec needs:
+
+```python
+from datasets import load_dataset
+
+snippets = load_dataset("audiofolder", data_dir="report", split="train")
+```
+
+### Choose a model
+
+`--model` selects the Whisper model. The default is `small.en`. It accepts:
+
+- a name, such as `tiny.en`, `medium.en` or `large-v3-turbo`,
+- the ID of a model on Hugging Face, such as `Systran/faster-whisper-large-v3`,
+- a folder with your own model, for example a fine-tuned one: `--model path/to/my-model`.
+
+Models from Hugging Face and your own must be in the CTranslate2 format. faster-whisper explains
+[how to convert a model](https://github.com/SYSTRAN/faster-whisper#model-conversion). For models other than Whisper, see
+[Use your own model or chain](#use-your-own-model-or-chain).
+
+### Stored transcripts
+
+Transcripts are stored in `~/.cache/snaippets`, so a second run with other settings, such as `--padding`, takes only
+seconds. A recording is transcribed again if its audio or the model changes. The stored files contain the recognised
+text. You can delete the folder at any time, or use `--no-cache` to neither read nor store transcripts.
+
+### Mistakes in the transcript
 
 If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
 transcribes the recordings as well (`large-v3-turbo`, about 1.6 GB). Errors that both models share are excluded and
-listed separately.
+listed separately. Some of them are real errors, so the lower rate is not the true error rate.
 
-Typical cases are misheard technical terms, names and word endings in the transcript. Some errors that both models make are
-excluded too, so the lower rate is not the true error rate.
+## How it works
+
+1. **Check** all recordings and transcripts before the slow part starts ([inputs.py](src/snaippets/inputs.py)).
+2. **Transcribe** each recording with a time for every word, and store the result for the next run
+   ([recogniser.py](src/snaippets/recogniser.py), [cache.py](src/snaippets/cache.py)).
+3. **Compare** the normalised words of both texts and classify the differences ([text.py](src/snaippets/text.py),
+   [compare.py](src/snaippets/compare.py)).
+4. **Cut** each sentence with an error. Missing words have no time, so it is estimated from the words around them
+   ([snippets.py](src/snaippets/snippets.py)).
+5. **Report** the snippets as a web page and as a dataset ([report.py](src/snaippets/report.py)).
+
+[pipeline.py](src/snaippets/pipeline.py) connects these steps.
 
 ## Use your own model or chain
 
-snaippets is built to be extended. It does not depend on Whisper: it only needs recognised words with their times. Any
-other model, a cloud service or a complete chain, for example noise reduction, voice activity detection and recognition,
-can be connected with a small class:
+snaippets does not depend on Whisper: it only needs recognised words with their times. Any other model, a cloud service
+or a complete chain, for example noise reduction, voice activity detection and recognition, can be connected with a
+small class:
 
 ```python
 from pathlib import Path
@@ -73,17 +98,15 @@ from snaippets.recogniser import Transcript, Word
 
 class MyChain:
     # Everything that can change the result. Stored transcripts are reused as long as this stays the same.
-    identity = {"backend": "my-chain", "model": "denoiser 1.2 + recogniser 3.0"}
+    identity = {"model": "denoiser 1.2 + recogniser 3.0"}
 
     def transcribe(self, samples, sample_rate):  # mono audio at its original sample rate
-        words = my_recogniser(my_denoiser(samples), sample_rate)
-        return Transcript(
-            text=" ".join(word.text for word in words),
-            words=tuple(Word(word.text, word.start, word.end, None) for word in words),
-        )
+        words = [Word(text, start, end, None) for text, start, end in my_chain(samples, sample_rate)]
+        return Transcript(" ".join(word.text for word in words), tuple(words))
 
 
-run(Path("recordings"), Path("transcripts"), Path("report"), MyChain())
+# Without cache_dir, transcripts are not stored.
+run(Path("recordings"), Path("transcripts"), Path("report"), MyChain(), cache_dir=Path("cache"))
 ```
 
 The chain is then evaluated as a whole, with the same snippets and report. Planned for later versions:
@@ -95,19 +118,21 @@ The chain is then evaluated as a whole, with the same snippets and report. Plann
 
 ## Limits of version 0.1
 
-- A transcript is required, and it should contain punctuation. Without it, recordings are divided at pauses.
-- English only. Files that contain a single sentence gain little, because they are already snippets.
-- Cuts depend on the word times of the recogniser. If the first or last word of a sentence was not recognised, the cut is
-  an estimate.
-- Repeated and broken-off words ("I, I will") that the recogniser leaves out are not counted by default.
-- snaippets locates errors. It does not determine their cause, and single errors can be chance.
-- Snippets contain only sentences a model got wrong. An error rate measured on them is not representative.
+- **Input:** English only, and a transcript with punctuation is required. Without punctuation, recordings are divided at
+  pauses.
+- **Cuts** depend on the word times of the recogniser. If the first or last word of a sentence was not recognised, the
+  cut is an estimate.
+- **Error rates** are not directly comparable with published ones: repeated and broken-off words ("I, I will") that the
+  recogniser leaves out and differences in spacing are not counted.
+- **Snippets** contain only sentences a model got wrong, so an error rate measured on them is not representative. Do not
+  train on snippets from your test set, or its error rate no longer shows how the model performs on new recordings.
 
 ## Further information
-
-- [Specification](docs/2026-12-30-initial-spec.md): how version 0.1 works in detail, and ideas for later versions.
-- [AGENTS.md](AGENTS.md): how to work on the code.
 
 The examples come from [Earnings-21 and Earnings-22](https://github.com/revdotcom/speech-datasets) by Rev
 (CC BY-SA 4.0). They are downloaded and not part of this repository. snaippets itself is available under the
 [MIT licence](LICENSE).
+
+- [AGENTS.md](AGENTS.md): how to work on the code.
+- [Initial specification](docs/2026-12-30-initial-spec.md): written before the code, with ideas for later versions. The
+  module layout has changed since.

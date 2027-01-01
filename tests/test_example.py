@@ -1,4 +1,4 @@
-from examples.earnings21.download import to_text
+from examples.download import to_text
 
 TABLE = """token|speaker|ts|endTs|punctuation|case|tags|wer_tags
 Good|0||||UC|[]|[]

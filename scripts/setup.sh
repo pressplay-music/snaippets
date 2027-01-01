@@ -19,9 +19,9 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 uv sync --locked
-uv run python examples/earnings21/download.py 4386541 earnings22/4481221
+uv run python examples/download.py 4386541 earnings22/4481221
 if [ "$models" = yes ]; then
     uv run python -c 'from faster_whisper import download_model; print("Model:", download_model("small.en"))'
 fi
 
-echo "Done. Check the example files with: uv run python scripts/check_inputs.py"
+echo "Done. The example calls are in examples/data."

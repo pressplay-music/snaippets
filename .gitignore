@@ -6,6 +6,5 @@ __pycache__/
 .ruff_cache/
 dist/
 /report*/
-/examples/earnings21/data/
-/examples/earnings21/report/
+/examples/data/
 .DS_Store

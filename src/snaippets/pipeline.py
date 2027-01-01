@@ -5,7 +5,9 @@ import os
 import shutil
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -22,6 +24,16 @@ from snaippets.snippets import Skipped, Snippet, cut, locate_errors, plan_snippe
 from snaippets.text import split_sentences
 
 SUSPICIOUS_ERROR_RATE = 0.6  # above this, recording and transcript probably do not belong together
+
+
+@dataclass(frozen=True)
+class _Result:
+    """A recording, what was recognised in it, and how that differs from its reference."""
+
+    recording: Recording
+    duration: float
+    transcript: Transcript
+    comparison: Comparison
 
 
 def run(
@@ -53,70 +65,27 @@ def run(
     recordings, ignored = load_recordings(audio, transcripts)
     clock.stop("check")
 
-    cache_hits = 0
-
-    def transcribe(model: Recogniser, purpose: str) -> list[Transcript]:
-        nonlocal cache_hits
-        transcripts = []
-        for number, recording in enumerate(recordings, start=1):
-            minutes = durations[recording.id] / 60
-            progress(f"{purpose} [{number}/{len(recordings)}] {recording.id} ({minutes:.1f} min)")
-            transcript, hit = transcribe_cached(recording.audio, model, cache_dir)
-            cache_hits += hit
-            transcripts.append(transcript)
-        return transcripts
-
-    durations = {recording.id: sf.info(recording.audio).duration for recording in recordings}
-    results = list(zip(recordings, transcribe(recogniser, "Transcribing"), strict=True))
+    recognised, cache_hits = _transcribe(recordings, recogniser, cache_dir, "Transcribing", progress)
     clock.stop("transcribe")
 
-    comparisons = {
-        recording.id: compare(recording.reference, transcript, ignore_stutters)
-        for recording, transcript in results
-    }
-    rates = {id: error_rates([comparison]) for id, comparison in comparisons.items()}
-    sentences = {recording.id: len(split_sentences(recording.reference)) for recording in recordings}
-    warnings = _warnings(rates, sentences)
+    results = _compare(recordings, recognised, ignore_stutters)
+    warnings = _warnings(results)
     for warning in warnings:
         progress(f"Warning: {warning}")
     clock.stop("compare")
 
-    remaining = comparisons
-    excluded: list[dict[str, Any]] | None = None
+    remaining, excluded = results, None
     if checker is not None:
-        remaining, excluded = {}, []
-        for (recording, transcript), second in zip(results, transcribe(checker, "Checking"), strict=True):
-            first = comparisons[recording.id]
-            shared = shared_errors(first, compare(recording.reference, second, ignore_stutters))
-            remaining[recording.id] = without(first, shared)
-            only_shared = without(first, set(range(len(first.errors))) - shared)
-            excluded += _describe_errors(recording, only_shared, transcript, durations[recording.id])
+        second, hits = _transcribe(recordings, checker, cache_dir, "Checking", progress)
+        cache_hits += hits
+        remaining, excluded = _exclude_shared(results, _compare(recordings, second, ignore_stutters))
         clock.stop("check_reference")
 
-    planned: list[tuple[Recording, list[Snippet]]] = []
-    skipped: list[Skipped] = []
-    count = 0
-    for recording, transcript in results:
-        snippets, without_position = plan_snippets(
-            recording,
-            remaining[recording.id],
-            transcript,
-            durations[recording.id],
-            padding=padding,
-            max_length=max_length,
-            first_number=count + 1,
-        )
-        planned.append((recording, snippets))
-        skipped += without_position
-        count += len(snippets)
-
-    # Everything is written to a temporary folder first, so that a failure never leaves half a report.
-    progress(f"Writing {_plural(count, 'snippet')}")
-    partial = out.with_name(f".{out.name}.partial-{os.getpid()}")
-    partial.mkdir(parents=True)
-    try:
-        for recording, snippets in planned:
-            cut(recording.audio, snippets, partial / "snippets")
+    snippets, skipped = _plan(remaining, padding, max_length)
+    progress(f"Writing {_plural(len(snippets), 'snippet')}")
+    with _complete_folder(out) as folder:
+        for recording in recordings:
+            cut(recording.audio, [s for s in snippets if s.recording_id == recording.id], folder / "snippets")
         clock.stop("extract")
         summary: dict[str, Any] = {
             "version": version("snaippets"),
@@ -127,10 +96,10 @@ def run(
             "cache_hits": cache_hits,
             "recordings": len(recordings),
             "ignored_transcripts": ignored,
-            "sentences": sum(sentences.values()),
-            **_describe_rates(comparisons),
-            "uncounted": sum(comparison.uncounted for comparison in comparisons.values()),
-            "snippets": count,
+            "sentences": sum(_sentences(result) for result in results),
+            **_describe_rates(results),
+            "uncounted": sum(result.comparison.uncounted for result in results),
+            "snippets": len(snippets),
             "skipped": [{"recording": s.recording_id, "text": s.text, "reason": s.reason} for s in skipped],
             "warnings": warnings,
         }
@@ -141,16 +110,90 @@ def run(
                 **_describe_rates(remaining),
             }
         sample_rates = {recording.id: sf.info(recording.audio).samplerate for recording in recordings}
-        write_report(
-            partial, [s for _, snippets in planned for s in snippets], summary, sample_rates, excluded
+        write_report(folder, snippets, summary, sample_rates, excluded)
+    return summary
+
+
+def _transcribe(
+    recordings: Sequence[Recording],
+    recogniser: Recogniser,
+    cache_dir: Path | None,
+    purpose: str,
+    progress: Callable[[str], None],
+) -> tuple[list[Transcript], int]:
+    """Return one transcript per recording, and how many came from the cache."""
+    transcripts, hits = [], 0
+    for number, recording in enumerate(recordings, start=1):
+        minutes = sf.info(recording.audio).duration / 60
+        progress(f"{purpose} [{number}/{len(recordings)}] {recording.id} ({minutes:.1f} min)")
+        transcript, hit = transcribe_cached(recording.audio, recogniser, cache_dir)
+        transcripts.append(transcript)
+        hits += hit
+    return transcripts, hits
+
+
+def _compare(
+    recordings: Sequence[Recording], transcripts: Sequence[Transcript], ignore_stutters: bool
+) -> list[_Result]:
+    return [
+        _Result(
+            recording,
+            sf.info(recording.audio).duration,
+            transcript,
+            compare(recording.reference, transcript, ignore_stutters),
         )
+        for recording, transcript in zip(recordings, transcripts, strict=True)
+    ]
+
+
+def _exclude_shared(
+    results: Sequence[_Result], checked: Sequence[_Result]
+) -> tuple[list[_Result], list[dict[str, Any]]]:
+    """Return the results without the errors that both recognisers make, and a description of these errors."""
+    remaining, excluded = [], []
+    for result, second in zip(results, checked, strict=True):
+        first = result.comparison
+        shared = shared_errors(first, second.comparison)
+        remaining.append(replace(result, comparison=without(first, shared)))
+        only_shared = without(first, set(range(len(first.errors))) - shared)
+        excluded += _describe_errors(replace(result, comparison=only_shared))
+    return remaining, excluded
+
+
+def _plan(
+    results: Sequence[_Result], padding: float, max_length: float
+) -> tuple[list[Snippet], list[Skipped]]:
+    """Plan the snippets of all recordings, numbered continuously."""
+    snippets: list[Snippet] = []
+    skipped: list[Skipped] = []
+    for result in results:
+        planned, without_position = plan_snippets(
+            result.recording,
+            result.comparison,
+            result.transcript,
+            result.duration,
+            padding=padding,
+            max_length=max_length,
+            first_number=len(snippets) + 1,
+        )
+        snippets += planned
+        skipped += without_position
+    return snippets, skipped
+
+
+@contextmanager
+def _complete_folder(out: Path) -> Iterator[Path]:
+    """Provide a temporary folder and rename it at the end, so that a failure never leaves half a report."""
+    partial = out.with_name(f".{out.name}.partial-{os.getpid()}")
+    partial.mkdir(parents=True)
+    try:
+        yield partial
         if out.exists():
             out.rmdir()  # only succeeds if the folder is still empty
         partial.rename(out)
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
-    return summary
 
 
 class _Clock:
@@ -183,24 +226,22 @@ def _check_output(out: Path, audio: Path, transcripts: Path) -> None:
             raise InputError([f"{out}: the output folder must not be inside the input folder {folder}"])
 
 
-def _describe_rates(comparisons: dict[str, Comparison]) -> dict[str, Any]:
-    errors = Counter(error.type for comparison in comparisons.values() for error in comparison.errors)
+def _describe_rates(results: Sequence[_Result]) -> dict[str, Any]:
+    errors = Counter(error.type for result in results for error in result.comparison.errors)
     return {
         "error_rates": {
-            "total": error_rates(comparisons.values()),
-            "recordings": {id: error_rates([comparison]) for id, comparison in comparisons.items()},
+            "total": error_rates(result.comparison for result in results),
+            "recordings": {result.recording.id: error_rates([result.comparison]) for result in results},
         },
         "errors": {type: errors[type] for type in ERROR_TYPES},
     }
 
 
-def _describe_errors(
-    recording: Recording, comparison: Comparison, transcript: Transcript, duration: float
-) -> list[dict[str, Any]]:
-    located = locate_errors(recording, comparison, transcript, duration)
+def _describe_errors(result: _Result) -> list[dict[str, Any]]:
+    located = locate_errors(result.recording, result.comparison, result.transcript, result.duration)
     return [
         {
-            "recording": recording.id,
+            "recording": result.recording.id,
             "text": sentence,
             "type": error.type,
             "expected": error.expected,
@@ -209,20 +250,25 @@ def _describe_errors(
             "end": round(span.end, 3),
             "estimated": span.estimated,
         }
-        for error, (sentence, span) in zip(comparison.errors, located, strict=True)
+        for error, (sentence, span) in zip(result.comparison.errors, located, strict=True)
     ]
 
 
-def _warnings(rates: dict[str, dict[str, float]], sentences: dict[str, int]) -> list[str]:
+def _sentences(result: _Result) -> int:
+    return len(split_sentences(result.recording.reference))
+
+
+def _warnings(results: Sequence[_Result]) -> list[str]:
+    rates = {result.recording.id: error_rates([result.comparison])["wer"] for result in results}
     warnings = [
-        f"{id}: {rate['wer']:.0%} of the words differ. Check that the transcript belongs to this recording."
+        f"{id}: {rate:.0%} of the words differ. Check that the transcript belongs to this recording."
         for id, rate in rates.items()
-        if rate["wer"] > SUSPICIOUS_ERROR_RATE
+        if rate > SUSPICIOUS_ERROR_RATE
     ]
-    single = sum(count == 1 for count in sentences.values())
-    if single > len(sentences) / 2:
+    single = sum(_sentences(result) == 1 for result in results)
+    if single > len(results) / 2:
         warnings.append(
-            f"{single} of {len(sentences)} transcripts contain only one sentence. Either these recordings "
+            f"{single} of {len(results)} transcripts contain only one sentence. Either these recordings "
             "are already snippets, or the transcripts have no punctuation."
         )
     return warnings

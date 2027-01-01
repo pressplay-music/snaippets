@@ -4,8 +4,10 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
+from snaippets.audio import SequentialFile
 from snaippets.compare import Comparison, Error
 from snaippets.inputs import Recording
 from snaippets.recogniser import Transcript, Word
@@ -169,13 +171,21 @@ def file_name(snippet: Snippet) -> str:
 def cut(source: Path, snippets: Sequence[Snippet], folder: Path) -> None:
     """Write every snippet of one recording as a WAV file, with unchanged samples and all channels."""
     folder.mkdir(parents=True, exist_ok=True)
-    with sf.SoundFile(source) as file:
+    with SequentialFile(source) as file:
+        rate = file.samplerate
         subtype, dtype = _LOSSLESS.get(file.subtype, ("FLOAT", "float32"))
-        for snippet in snippets:
-            first, last = round(snippet.start * file.samplerate), round(snippet.end * file.samplerate)
-            file.seek(first)
-            samples = file.read(last - first, dtype=dtype, always_2d=True)
-            sf.write(folder / file_name(snippet), samples, file.samplerate, subtype=subtype, format="WAV")
+        pieces = {snippet: [np.empty((0, file.channels), dtype)] for snippet in snippets}
+        position = 0
+        while pieces:
+            block = file.read_block(dtype)
+            for snippet in list(pieces):
+                first, last = round(snippet.start * rate), round(snippet.end * rate)
+                part = block[max(first - position, 0) : max(last - position, 0)]
+                pieces[snippet].append(part.copy())  # a copy, so that the block can be released
+                if last <= position + len(block) or len(block) == 0:  # complete, or the recording ended
+                    samples = np.concatenate(pieces.pop(snippet))
+                    sf.write(folder / file_name(snippet), samples, rate, subtype=subtype, format="WAV")
+            position += len(block)
 
 
 def _heard_spans(tokens: Sequence[Token], words: Sequence[Word], duration: float) -> list[Span]:

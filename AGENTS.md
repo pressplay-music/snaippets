@@ -13,7 +13,6 @@ uv run pytest                                 fast tests, no network or model
 uv run pytest -m slow                         test with a real model (downloads tiny.en, about 75 MB)
 uv run ruff check && uv run ruff format       lint and format
 uv run mypy src                               type check
-uv run python scripts/check_inputs.py A T     check a folder of recordings and one of transcripts
 ```
 
 ## Structure
@@ -23,6 +22,7 @@ uv run python scripts/check_inputs.py A T     check a folder of recordings and o
 | Module          | Task                                                                          |
 | --------------- | ----------------------------------------------------------------------------- |
 | `inputs.py`     | find recordings and transcripts, report all problems together                 |
+| `audio.py`      | read recordings from start to end without jumping                             |
 | `recogniser.py` | `Recogniser` protocol and the faster-whisper backend                          |
 | `cache.py`      | store transcripts by audio content and recogniser identity                    |
 | `text.py`       | split sentences, normalise words, link them to their source                   |
@@ -36,6 +36,7 @@ uv run python scripts/check_inputs.py A T     check a folder of recordings and o
 - Only `recogniser.py` may know a speech-to-text library.
 - Everything that can change a transcript belongs into `Recogniser.identity`, because it is the cache key.
 - Never resample, scale or fade the samples of a snippet.
+- Read audio with `SequentialFile`. Jumping in an MP3, which soundfile does after every read, changes the samples.
 - Never overwrite an existing output folder. Write to a temporary folder and rename it at the end.
 - Use the libraries for normalisation, alignment and sentence splitting. Do not add rules for single words.
 - Do not commit audio or transcripts from the datasets.

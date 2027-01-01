@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from snaippets.audio import SequentialFile
 from snaippets.recogniser import Recogniser, Samples, Transcript, Word
 
-FORMAT = 1  # increase when the content of an entry changes
+FORMAT = 2  # increase when the content of an entry changes, or the samples given to the recogniser
 
 
 def transcribe_cached(path: Path, recogniser: Recogniser, cache_dir: Path | None) -> tuple[Transcript, bool]:
@@ -41,8 +42,8 @@ def _read_mono(path: Path) -> tuple[Samples, int]:
     # nothing is left matters for MP3: the length in the header can be an estimate.
     blocks = []
     try:
-        with sf.SoundFile(path) as file:
-            while len(block := file.read(60 * file.samplerate, dtype="float32", always_2d=True)):
+        with SequentialFile(path) as file:
+            while len(block := file.read_block("float32")):
                 blocks.append(block.mean(axis=1))
             return np.concatenate(blocks), file.samplerate
     except sf.LibsndfileError as error:

@@ -1,6 +1,6 @@
 # snaippets: specification
 
-Date: 2026-12-31. Status: draft for review.
+Date: 2026-12-31. Status: initial specification, written before the code.
 
 This is the technical specification for version 0.1. The ordered tasks derived from it are in the
 [implementation plan](2026-12-31-implementation-plan.md).

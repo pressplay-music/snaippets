@@ -37,13 +37,12 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 ### Task 1b: Setup script and example files
 
-**Files:** `scripts/setup.sh`, `scripts/check_inputs.py`, `examples/earnings21/download.py`, `tests/test_example.py`
+**Files:** `scripts/setup.sh`, `examples/download.py`, `tests/test_example.py`
 
 **Produces:** `to_text(table: str) -> str`, which converts an Earnings-21 transcript table to plain text
 
 - [x] Test the conversion on a small handwritten table: punctuation attached, speaker change becomes a blank line, `<inaudible>` kept
 - [x] `setup.sh` installs the packages and downloads the example call, and the speech model with `--models`. Anything already present is not downloaded again
-- [x] `check_inputs.py` runs the input check on two folders, by default the example
 
 ### Task 2: Recogniser and cache
 
@@ -85,7 +84,7 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 **Produces:** `cut(source: Path, snippets: Sequence[Snippet], folder: Path) -> None`; `write_report(folder: Path, snippets: Sequence[Snippet], summary: dict, sample_rates: dict[str, int]) -> None` (one sample rate per recording ID)
 
-- [x] Audio tests: samples and subtype identical to the source for 16-bit and 24-bit WAV and FLAC, stereo included; MP3 snippets are float WAV and match the same range of a full decode within 1e-6, because decoding after a seek rounds differently. The length in an MP3 header can be an estimate, so the last snippet ends at the real end
+- [x] Audio tests: samples and subtype identical to the source for 16-bit and 24-bit WAV and FLAC, stereo included; MP3 snippets are float WAV and identical to the same range of a full decode, which requires reading without seeking. The length in an MP3 header can be an estimate, so the last snippet ends at the real end
 - [x] Report tests: `load_dataset("audiofolder")` has the column `original`; fields match spec section 9 without the enhanced ones; `<script>` in a transcript is escaped
 - [x] Implement. The page shows rates, one entry per snippet with marked errors and a `preload="none"` player, a filter by error type, and search. No network access
 

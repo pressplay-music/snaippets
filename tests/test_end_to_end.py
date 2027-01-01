@@ -82,6 +82,15 @@ def test_run_without_errors_writes_a_report(folders):
     assert (folders[2] / "index.html").exists()
 
 
+@pytest.mark.parametrize("identity", [{}, {"version": 3}, {"model": "chain 3"}])
+def test_identity_of_a_custom_recogniser_needs_no_certain_keys(folders, identity):
+    recogniser, checker = (FakeRecogniser({10: REFERENCE, 20: REFERENCE}) for _ in range(2))
+    recogniser.identity, checker.identity = identity, {**identity, "second": True}
+    run(*folders, recogniser, checker=checker)
+    page = (folders[2] / "index.html").read_text()
+    assert all(str(value) in page for value in identity.values())
+
+
 def test_changed_settings_need_no_recogniser_call(folders, tmp_path):
     heard = {10: "All is well. It took fifty minutes. Good night.", 20: REFERENCE}
     first, second = FakeRecogniser(heard), FakeRecogniser(heard)

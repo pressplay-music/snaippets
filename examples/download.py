@@ -1,7 +1,7 @@
 """Download calls from the Earnings-21 and Earnings-22 datasets and convert their transcripts to plain text.
 
 Datasets: https://github.com/revdotcom/speech-datasets (CC BY-SA 4.0)
-Usage:    uv run python examples/earnings21/download.py [CALL_ID ...]
+Usage:    uv run python examples/download.py [CALL_ID ...]
           Calls from Earnings-22 are written as earnings22/CALL_ID, for example earnings22/4481221.
 """
 
