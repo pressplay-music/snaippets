@@ -12,6 +12,21 @@ the output (9). Changing these needs a decision by the project owner.
 starting point, not based on a running prototype. Update this document when implementation shows something
 better.
 
+### Scope of version 0.1
+
+Decided by the project owner on 2026-12-31: version 0.1 is a small, complete tool. The following parts of this
+document describe **version 0.2 or later** and are not implemented in 0.1:
+
+- the enhanced version of a recording: `--enhanced`, the labels in 8.4, and every `enhanced` or `effect` field in 4 and 9
+- the configuration file and loading a custom backend by name (5). Settings are command line options; a custom
+  recogniser can be passed to `snaippets.pipeline.run` from Python
+- `--all-sentences`, `--overwrite` and `--config` (6). A non-empty output folder is always rejected
+- extraction of several recordings in parallel (8.7)
+- the skill in 14 and the configurable chains in 15
+
+The names `heard_original` and `original_file_name` are used from the start, so adding the enhanced version does not
+change existing fields.
+
 ## 1. Introduction
 
 ### The problem
@@ -131,45 +146,51 @@ Initial types; all times are seconds from the start of the file. `Word` mirrors 
 ```python
 @dataclass(frozen=True)
 class Recording:
-    id: str                      # relative path without extension, "/" separators
+    id: str  # relative path without extension, "/" separators
     reference: str
-    audio: dict[str, Path]       # version -> file; "enhanced" only if provided
+    audio: dict[str, Path]  # version -> file; "enhanced" only if provided
+
 
 @dataclass(frozen=True)
 class Word:
-    text: str                    # as returned by the recogniser
+    text: str  # as returned by the recogniser
     start: float
     end: float
     probability: float | None
+
 
 @dataclass(frozen=True)
 class Transcript:
     text: str
     words: tuple[Word, ...]
 
+
 @dataclass(frozen=True)
 class Token:
-    text: str                    # normalised
-    first_word: int              # range of source words, in the reference or the transcript
+    text: str  # normalised
+    first_word: int  # range of source words, in the reference or the transcript
     last_word: int
+
 
 @dataclass(frozen=True)
 class Sentence:
     index: int
-    text: str                    # as written in the reference
-    first_word: int              # range of reference words
+    text: str  # as written in the reference
+    first_word: int  # range of reference words
     last_word: int
+
 
 @dataclass(frozen=True)
 class Error:
     sentence: int
-    type: str                    # "replaced" | "missing" | "invented"
-    expected: str | None         # None for invented words
-    heard: dict[str, str | None] # version -> recognised word; None if missing
-    effect: str | None           # "fixed" | "broken" | "still_failing"; None without enhanced audio
+    type: str  # "replaced" | "missing" | "invented"
+    expected: str | None  # None for invented words
+    heard: dict[str, str | None]  # version -> recognised word; None if missing
+    effect: str | None  # "fixed" | "broken" | "still_failing"; None without enhanced audio
     start: float
     end: float
-    estimated: bool              # True if no version provides a time for the word
+    estimated: bool  # True if no version provides a time for the word
+
 
 @dataclass(frozen=True)
 class Snippet:
@@ -221,8 +242,8 @@ cache_dir = "~/.cache/snaippets"
 class Recogniser(Protocol):
     def __init__(self, options: Mapping[str, Any]) -> None: ...
     @property
-    def identity(self) -> Mapping[str, str]: ...   # everything that can change the result
-    def transcribe(self, samples: np.ndarray, sample_rate: int) -> Transcript: ...   # mono float32
+    def identity(self) -> Mapping[str, str]: ...  # everything that can change the result
+    def transcribe(self, samples: np.ndarray, sample_rate: int) -> Transcript: ...  # mono float32
 ```
 
 Version 0.1 ships one backend. A different Whisper model needs only a changed `model` value. A different engine
@@ -297,8 +318,9 @@ entries.
 
 1. **Split** the reference into sentences with `sentencex`. It is rule-based, needs no model and handles abbreviations
    and decimal numbers.
-2. **Normalise** the reference and the recognised text with `EnglishTextNormalizer` from `whisper-normalizer`, the
-   rules published with Whisper. It handles case, punctuation, contractions, numbers and British or American
+2. **Normalise** the reference and the recognised text with `EnglishTextNormalizer(compat="whisper")` from
+   `whisper-normalizer`, the rules published with Whisper. Without `compat`, the package applies additional rules of its
+   own, and error rates would not be comparable. It handles case, punctuation, contractions, numbers and British or American
    spelling.
 
 Splitting comes first, because normalisation removes punctuation. Normalisation is applied to the whole text,
@@ -314,7 +336,7 @@ Two differences remain after normalisation and are removed on both sides: curren
 without any letter or digit.
 
 For recognised text, the source words provide the time and probability. For the reference, they provide the
-sentence.
+sentence. A token made from words of two sentences belongs to the sentence of its first word.
 
 ### 8.3 Align words
 
@@ -384,13 +406,17 @@ because it needs a second model and removes some real errors.
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | recognised word exists in the original (`replaced`, `invented`, `broken`) | time of this word                                                                      |
 | `missing` in the original, recognised in the enhanced version             | time in the enhanced version                                                           |
-| `missing` in every version                                                | from the end of the previous recognised word to the start of the next one; `estimated` |
+| `missing` in every version                                                | an equal share of the gap between the recognised words around it; `estimated`          |
 
-At the start or end of a recording, the file boundary replaces the absent neighbour.
+The gap lasts from the end of the previous recognised word to the start of the next one. Consecutive missing words
+divide it evenly, so that two sentences with missing words on both sides of their boundary do not overlap. At the start
+or end of a recording, the file boundary replaces the absent neighbour. Word times that overlap or run backwards are
+corrected first, so that they never decrease.
 
 The start of a sentence is the start of its first word, its end the end of its last word. The same rules apply if
 one of these words was not recognised. An invented word belongs to the sentence of the neighbouring word that is
-closer in time.
+closer in time. The range of a sentence is extended to include its invented words. Otherwise a word invented during a
+pause could lie outside the snippet that reports it.
 
 ### 8.7 Extract
 
@@ -538,6 +564,9 @@ measured result.
 - **Errors:** most were not clear recognition errors. An estimate for the 20 snippets, based on a second transcription
   by a larger model: 7 recognition errors, 6 mistakes in the reference, 4 stutters or spelling variants, 3 unclear.
 
+This check used `mlx-whisper`, while the tool uses `faster-whisper`. The boundary check is repeated with the finished
+tool.
+
 Consequence: the rules for signs and stutters in 8.2 and 8.3 and the optional check in 8.5 were added. A first test of
 8.5 on the same 20 snippets left 8, of which 6 contain a recognition error, and wrongly excluded one. This number is
 optimistic, because the larger model was also used for the estimate above.
@@ -556,7 +585,7 @@ optimistic, because the larger model was also used for the estimate above.
 | Position        | missing word between, before and after recognised words; time from the enhanced version                                                                                                  |
 | Extraction      | gap larger and smaller than the padding, no gap, `--all-sentences`, file boundaries, several errors in one sentence, division of long sentences, `no_position`, sample-identical content |
 | Cache           | second run without recogniser calls; changed audio or options cause a miss                                                                                                               |
-| Output          | `load_dataset("audiofolder", ...)` returns all audio columns; HTML escaping; overwrite rules                                                                                             |
+| Output          | `load_dataset("audiofolder", ...)` returns all audio columns, read with `Audio(decode=False)`; HTML escaping; non-empty output folder                                                     |
 | End to end      | fake recogniser with and without enhanced audio, and without errors                                                                                                                      |
 
 Tests use generated audio and need no network or model. One test with the real model is marked `slow` and excluded by
