@@ -66,9 +66,9 @@ The order of work for version 0.1. What the tool does is defined in the specific
 - `Comparison(ref, hyp, matches: list[int | None], errors, uncounted: int, counted_words: int)`
 - `compare(reference: str, transcript: Transcript, ignore_stutters: bool = True) -> Comparison`; `error_rates(comparisons) -> dict[str, float]` (keys `wer`, `replaced`, `missing`, `invented`)
 
-- [ ] Text tests: `"twenty-one"` gives token `21` linked to one word; `"twenty one"` links to two; `"won't"` gives two tokens linked to one word; `"$5"` equals `"5"`; `"Dr. Smith paid 4.5 percent. Then he left."` is two sentences; a blank line always ends a sentence
-- [ ] Comparison tests: each error type; `"I, I will"` heard as `"I will"` has no error and `uncounted == 1`, but one `missing` with `ignore_stutters=False`; the same for `"tw- 2020"`; speech heard at `<inaudible>` is not counted; empty transcript gives only `missing` and `wer == 1.0`
-- [ ] Implement. Split at blank lines, then with `sentencex`; assign words by character position. Link tokens as in spec 8.2, align with `jiwer.process_words`. Strip `,.;:?!` before testing for a trailing hyphen
+- [x] Text tests: `"twenty-one"` gives token `21` linked to one word; `"twenty one"` links to two; `"won't"` gives two tokens linked to one word; `"$5"` equals `"5"`; `"Dr. Smith paid 4.5 percent. Then he left."` is two sentences; a blank line always ends a sentence
+- [x] Comparison tests: each error type; `"I, I will"` heard as `"I will"` has no error and `uncounted == 1`, but one `missing` with `ignore_stutters=False`; the same for `"tw- 2020"`; speech heard at `<inaudible>` is not counted; empty transcript gives only `missing` and `wer == 1.0`
+- [x] Implement. Split at blank lines, then with `sentencex`; assign words by character position. Link tokens as in spec 8.2, align with `jiwer.process_words`. Strip `,.;:?!` before testing for a trailing hyphen
 
 ### Task 4: Locate and plan snippets
 

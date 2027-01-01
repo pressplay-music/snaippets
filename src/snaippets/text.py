@@ -1,0 +1,126 @@
+"""Split text into sentences, and into normalised tokens that remember the words they came from."""
+
+import re
+from bisect import bisect_right
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import jiwer
+import sentencex
+from whisper_normalizer.english import EnglishTextNormalizer
+
+# Passages without a reliable reference, such as "<inaudible>" or "(laughs)". The normaliser removes them too.
+BRACKETS = re.compile(r"[<\[][^>\]]*[>\]]|\([^)]+\)")
+
+_BLANK_LINE = re.compile(r"\n\s*\n")
+_SIGNS = str.maketrans("", "", "$€£¢%")
+# compat="whisper" selects the rules published with Whisper, without the additional rules of the package.
+_normalise = EnglishTextNormalizer(compat="whisper")
+
+
+@dataclass(frozen=True)
+class Token:
+    text: str  # normalised
+    first_word: int  # range of source words
+    last_word: int
+
+
+@dataclass(frozen=True)
+class Sentence:
+    index: int
+    text: str  # as written
+    first_word: int
+    last_word: int
+
+
+def split_sentences(reference: str) -> list[Sentence]:
+    """Split at blank lines and after sentences. Word numbers refer to reference.split()."""
+    starts = []
+    position = 0
+    for paragraph in _paragraphs(reference):
+        for sentence in sentencex.segment("en", paragraph):
+            starts.append(position)
+            position += len(sentence)
+
+    words: dict[int, list[int]] = {}
+    for number, match in enumerate(re.finditer(r"\S+", reference)):
+        words.setdefault(bisect_right(starts, match.start()), []).append(number)
+
+    source = reference.split()
+    return [
+        Sentence(index, " ".join(source[numbers[0] : numbers[-1] + 1]), numbers[0], numbers[-1])
+        for index, numbers in enumerate(words.values())
+    ]
+
+
+def _paragraphs(text: str) -> list[str]:
+    """Cut the text after every blank line, without losing a character."""
+    ends = [match.end() for match in _BLANK_LINE.finditer(text)]
+    return [text[a:b] for a, b in zip([0, *ends], [*ends, len(text)], strict=True) if a < b]
+
+
+def tokenize(words: Sequence[str]) -> list[Token]:
+    """Normalise the whole text, because numbers can span words, and link each token to its source words."""
+    text = " ".join(words)
+    tokens = _clean(text)
+
+    # Normalising each word separately shows its origin. The lists differ only where words were combined.
+    separate: list[str] = []
+    origin: list[int] = []
+    for number, word in enumerate(_blank_brackets(text).split(" ")):
+        for token in _clean(word):
+            separate.append(token)
+            origin.append(number)
+
+    first: list[int] = []
+    last: list[int] = []
+    for equal, a1, a2, b1, b2 in _sections(tokens, separate):
+        if equal:
+            first += origin[b1:b2]
+            last += origin[b1:b2]
+        elif a1 < a2:  # combined words: every token of the section gets the whole range
+            span = (origin[b1], origin[b2 - 1]) if b1 < b2 else (last[-1], last[-1]) if last else (0, 0)
+            first += [span[0]] * (a2 - a1)
+            last += [span[1]] * (a2 - a1)
+        elif last:  # "five dollars" becomes "$5": "dollars" belongs to the number before it
+            last[-1] = origin[b2 - 1]
+    return [Token(*values) for values in zip(tokens, first, last, strict=True)]
+
+
+def bracket_gaps(words: Sequence[str], tokens: Sequence[Token]) -> set[int]:
+    """Return the positions of bracketed passages, each as the number of tokens before it."""
+    text = " ".join(words)
+    gaps = set()
+    for match in BRACKETS.finditer(text):
+        before = text[: match.start()]
+        word = before.count(" ")
+        attached = any(character.isalnum() for character in before.rpartition(" ")[2])
+        gaps.add(sum(token.first_word < word + attached for token in tokens))
+    return gaps
+
+
+def align(reference: Sequence[str], other: Sequence[str]) -> list[jiwer.AlignmentChunk]:
+    """Align two lists of tokens. No token may contain a space."""
+    return jiwer.process_words(" ".join(reference), " ".join(other)).alignments[0]
+
+
+def _clean(text: str) -> list[str]:
+    tokens = (token.translate(_SIGNS) for token in _normalise(text).split())
+    return [token for token in tokens if any(character.isalnum() for character in token)]
+
+
+def _blank_brackets(text: str) -> str:
+    """Remove bracketed passages but keep the spaces, so that the number of words stays the same."""
+    return BRACKETS.sub(lambda match: " " * match.group().count(" "), text)
+
+
+def _sections(a: Sequence[str], b: Sequence[str]) -> list[tuple[bool, int, int, int, int]]:
+    """Align two token lists and merge neighbouring differences into one section."""
+    sections: list[tuple[bool, int, int, int, int]] = []
+    for chunk in align(a, b):
+        equal = chunk.type == "equal"
+        a1, b1 = chunk.ref_start_idx, chunk.hyp_start_idx
+        if sections and not equal and not sections[-1][0]:
+            _, a1, _, b1, _ = sections.pop()
+        sections.append((equal, a1, chunk.ref_end_idx, b1, chunk.hyp_end_idx))
+    return sections

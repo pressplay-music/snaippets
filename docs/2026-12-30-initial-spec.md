@@ -330,7 +330,8 @@ each normalised token must be linked back to the source words it came from:
 1. Normalise the full text to get the tokens used for comparison.
 2. Normalise every source word separately and remember its origin.
 3. Align both token lists. Matching tokens take the source word directly. In a section that differs, its tokens
-   share the range of all source words in that section.
+   share the range of all source words in that section. Source words without a token of their own belong to the token
+   before them: "five dollars" becomes "$5", and "dollars" must not be lost when the audio is cut.
 
 Two differences remain after normalisation and are removed on both sides: currency and percent signs, and tokens
 without any letter or digit.
@@ -350,13 +351,14 @@ and map its chunks:
 | `delete`     | `missing`  | the reference token | null                                      |
 | `insert`     | `invented` | null                | the recognised token                      |
 
-**Passages without a reliable reference.** The normaliser removes text in brackets, so speech at this place would
+**Passages without a reliable reference.** The normaliser removes text in angle, square and round brackets, so speech at this place would
 appear as `invented`. The position of each bracket is therefore kept, and invented words directly next to it are
 not counted.
 
 **Stutters.** Verbatim references contain repeated and broken-off words ("I, I will", "tw- 2020"), which recognisers
 often leave out. A `missing` word is not counted if it is identical to the word directly before or after it in the
-reference, or if it ends with a hyphen in the reference. Repetitions invented by the recogniser are counted. The setting
+reference, or if it ends with a hyphen in the reference. If no copy of a repeated word was recognised, one copy is still
+counted as `missing`. Repetitions invented by the recogniser are counted. The setting
 `ignore_stutters = false` disables this rule.
 
 Errors that are not counted produce no snippet. Their number is reported in `summary.json`.

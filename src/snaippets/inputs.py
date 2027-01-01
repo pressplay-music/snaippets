@@ -1,10 +1,11 @@
 """Find recordings and their transcripts, and report every problem before any model loads."""
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import soundfile as sf
+
+from snaippets.text import BRACKETS
 
 SUPPORTED = {
     ".wav",
@@ -21,8 +22,6 @@ SUPPORTED = {
     ".rf64",
 }
 UNSUPPORTED = {".m4a", ".mp4", ".aac", ".webm", ".wma", ".mov", ".mkv", ".amr"}
-
-BRACKETS = re.compile(r"[<\[][^>\]]*[>\]]")
 
 
 @dataclass(frozen=True)
