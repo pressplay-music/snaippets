@@ -39,4 +39,15 @@ uv run mypy src                               type check
 - Read audio with `SequentialFile`. Jumping in an MP3, which soundfile does after every read, changes the samples.
 - Never overwrite an existing output folder. Write to a temporary folder and rename it at the end.
 - Use the libraries for normalisation, alignment and sentence splitting. Do not add rules for single words.
-- Do not commit audio or transcripts from the datasets.
+- Do not commit audio or transcripts from the datasets. The two sentences in `docs/report.png` are the only exception.
+
+## README
+
+Update `README.md` in the same change as anything a user notices: command line options and defaults, input formats, output
+files and their fields, the Python interface (`run`, `Recogniser`), requirements, download sizes and limits.
+
+- Run the commands and code examples that the change affects.
+- If the report page looks different, replace `docs/report.png`. Show two entries without error rates and keep the credit.
+- Describe only what is implemented. Ideas belong in the list of planned features. Remove them there once they are finished.
+- Keep it short, and do not add measured results such as error rates, because they become outdated.
+- Write "reference transcript" for the correct text and "recognised text" for the output of the model.
