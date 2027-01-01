@@ -3,49 +3,15 @@
 **Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
 for further analysis.**
 
-> Status: in development. The `snaippets` command works, a final check of the documentation is still missing. See the
-> [implementation plan](docs/2026-12-31-implementation-plan.md).
+Evaluating a speech-to-text model gives you an error rate and a list of wrong words, but not the matching audio. The
+errors are spread over recordings that last minutes or hours, and the words a model missed have no position at all.
 
-## Setup
+snaippets takes long recordings and their transcripts, recognises the speech, and cuts out every sentence with at least
+one error. Each snippet contains:
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
-
-```
-scripts/setup.sh                        # install packages, download an example recording
-uv run python scripts/check_inputs.py   # check the input files
-uv run pytest                           # run the tests
-```
-
-## The problem
-
-Evaluating a speech-to-text model produces a word error rate and, with the right tools, a list of wrong
-words. Both are text. Analysing the errors requires the matching audio: measuring its noise level or
-reverberation, comparing processing methods, or building a test set from it.
-
-An evaluation does not provide this audio. The errors are spread over recordings that last minutes or
-hours, and three things are needed to extract them:
-
-- **The position of each error.** Reference transcripts often contain no times. A recogniser returns times
-  only for words it recognised, so a missing word has no position.
-- **A usable section of audio.** A fixed window around a word cuts through the surrounding speech and has
-  no matching reference text.
-- **Labels.** Without the type of error and the expected text, a folder of audio files cannot be filtered
-  or evaluated.
-
-A test set can contain hundreds of errors, which rules out doing this by hand.
-
-## What it does
-
-snaippets takes long recordings and their reference transcripts. It runs a speech-to-text model, aligns the
-result with the reference, and extracts every sentence that contains at least one error.
-
-Each snippet consists of:
-
-- the audio of one complete sentence, with unmodified samples,
-- the reference text and the recognised text of this sentence,
-- the type, position and expected word of every error in it.
-
-In addition, snaippets reports the word error rate in total, per recording and per error type.
+- the audio of the complete sentence, with unmodified samples,
+- the reference text and the recognised text,
+- the type, time and expected word of every error.
 
 | Error type | Meaning                                            |
 | ---------- | -------------------------------------------------- |
@@ -53,77 +19,62 @@ In addition, snaippets reports the word error rate in total, per recording and p
 | `missing`  | the word was not recognised                        |
 | `invented` | a word was recognised that is not in the reference |
 
-### Optional: compare a processed version (planned after 0.1)
+Use the snippets to analyse the acoustic conditions of errors, to test whether a new model still fails on known
+sentences, or to find out what is missing in a training set.
 
-A second version of the recordings can be added, for example the output of a speech enhancement model. Each
-`replaced` or `missing` word is then also labelled by the effect of the processing:
+## Quick start
 
-| Label           | Original | Enhanced |
-| --------------- | -------- | -------- |
-| `fixed`         | wrong    | correct  |
-| `broken`        | correct  | wrong    |
-| `still_failing` | wrong    | wrong    |
-
-Every snippet is extracted from both versions, covering the same time range.
-
-### Optional: exclude likely mistakes in the transcript
-
-If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
-transcribes the recordings as well. Errors that both models share are excluded and listed separately. Some words that
-are difficult for both models are excluded too.
-
-### Optional: extract all sentences (planned after 0.1)
-
-With `--all-sentences`, snaippets divides the complete recordings into sentences, with or without errors.
-
-## What the snippets are for
-
-- **Acoustic analysis.** Measure noise, reverberation or bandwidth of the affected sentences.
-- **Evaluation of enhancement models.** Separate the errors a model repairs from those it introduces.
-- **Regression tests.** Check whether a new recogniser still fails on known sentences.
-- **Data selection.** Identify conditions that are missing in a training set. Snippets used this way should
-  not also serve as evaluation data.
-
-The snippets load as a Hugging Face audio dataset.
-
-## Use with a complete processing chain
-
-Speech recognition is usually one step of several, next to voice activity detection, enhancement or speaker recognition.
-snaippets starts with a single model, but it only needs recognised words with their times. A complete chain can be
-connected through a small Python class and is then evaluated as a whole. Chains that can be configured without code,
-and labels such as speaker or type of noise, are planned. See section 15 of the specification.
-
-## Usage
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Runs locally on macOS and Linux.
 
 ```
-uv run snaippets --audio recordings/ --transcripts transcripts/ --out report/
+git clone https://github.com/pressplay-music/snaippets.git
+cd snaippets
+scripts/setup.sh        # installs packages, downloads two example calls
+
+uv run snaippets --audio examples/earnings21/data/recordings \
+                 --transcripts examples/earnings21/data/transcripts \
+                 --out report
 ```
 
-A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`. All options are listed by
-`uv run snaippets --help`.
+The first run downloads the Whisper model `small.en` (about 0.5 GB). Then open `report/index.html`:
 
 ```
 report/
-  snippets/0001_original.wav
-  snippets/0002_original.wav
-  metadata.jsonl      texts, errors, labels and positions of each snippet
-  summary.json        error rates, settings and versions
-  index.html          overview with filters and audio playback
+  index.html       error rates, and every snippet with its text, marked errors and a player
+  snippets/        one WAV file per sentence
+  metadata.jsonl   texts, errors and times of each snippet, in the Hugging Face audio folder format
+  summary.json     error rates, settings and versions
 ```
 
-See the [specification](docs/2026-12-30-initial-spec.md) for technical details.
+For your own recordings, a recording and its transcript need the same name, for example `call_01.wav` and `call_01.txt`.
+`uv run snaippets --help` lists all options, including other Whisper models.
+
+## Mistakes in the transcript
+
+If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
+transcribes the recordings as well (`large-v3-turbo`, about 1.6 GB). Errors that both models share are excluded and
+listed separately.
+
+Typical cases are misheard technical terms, names and word endings in the transcript. Some errors that both models make are
+excluded too, so the lower rate is not the true error rate.
 
 ## Limits
 
-- A reference transcript is required. Mistakes in it appear as recognition errors, and with a good recogniser they
-  can be a considerable share. Check the snippets before drawing conclusions from them.
-- Repeated and broken-off words ("I, I will") that the recogniser leaves out are not counted as errors by default.
-- Sentences are identified by punctuation. Without punctuation, recordings are divided at pauses.
-- Snippet boundaries depend on the word times of the recogniser. If the first or last word of a sentence was
-  not recognised, the boundary is an estimate.
-- snaippets locates errors. It does not determine their cause.
-- Results depend on the speech-to-text model. A word one model misses may be recognised by another.
-- Some words are borderline: a tiny change in the audio can flip the result, so single errors can be chance.
-- Snippets contain only sentences one model got wrong. An error rate measured on them is not representative.
-  Use the full recordings to compare models.
-- Files that contain only one sentence gain little, because they are already snippets.
+- A transcript is required, and it should contain punctuation. Without it, recordings are divided at pauses.
+- English only. Files that contain a single sentence gain little, because they are already snippets.
+- Cuts depend on the word times of the recogniser. If the first or last word of a sentence was not recognised, the cut is
+  an estimate.
+- Repeated and broken-off words ("I, I will") that the recogniser leaves out are not counted by default.
+- snaippets locates errors. It does not determine their cause, and single errors can be chance.
+- Snippets contain only sentences a model got wrong. An error rate measured on them is not representative.
+
+## Further information
+
+- [Specification](docs/2026-12-30-initial-spec.md): how version 0.1 works in detail, and what is planned. The next step is
+  to compare a processed version of the recordings, for example after speech enhancement, and to label which errors it
+  fixed or caused.
+- [AGENTS.md](AGENTS.md): how to work on the code.
+
+The examples come from [Earnings-21 and Earnings-22](https://github.com/revdotcom/speech-datasets) by Rev
+(CC BY-SA 4.0). They are downloaded and not part of this repository. snaippets itself is available under the
+[MIT licence](LICENSE).

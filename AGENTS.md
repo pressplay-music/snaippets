@@ -1,0 +1,41 @@
+# Working on snaippets
+
+snaippets cuts the sentences a speech recogniser gets wrong out of long recordings.
+
+`docs/2026-12-30-initial-spec.md` describes version 0.1. Do not change it for later versions: each new version gets its own
+specification in `docs/`.
+
+## Commands
+
+```
+scripts/setup.sh                              install packages, download the example calls
+uv run pytest                                 fast tests, no network or model
+uv run pytest -m slow                         test with a real model (downloads tiny.en, about 75 MB)
+uv run ruff check && uv run ruff format       lint and format
+uv run mypy src                               type check
+uv run python scripts/check_inputs.py A T     check a folder of recordings and one of transcripts
+```
+
+## Structure
+
+`pipeline.run` connects the steps, and `cli.py` is a thin layer above it. In the order they are used:
+
+| Module          | Task                                                                          |
+| --------------- | ----------------------------------------------------------------------------- |
+| `inputs.py`     | find recordings and transcripts, report all problems together                 |
+| `recogniser.py` | `Recogniser` protocol and the faster-whisper backend                          |
+| `cache.py`      | store transcripts by audio content and recogniser identity                    |
+| `text.py`       | split sentences, normalise words, link them to their source                   |
+| `compare.py`    | align texts, classify errors, calculate rates. Needs no audio and no model    |
+| `snippets.py`   | calculate the time range of each sentence and cut the audio                   |
+| `report.py`     | metadata, summary and HTML page                                               |
+
+## Rules
+
+- Write the test first. Tests use generated audio and a fake recogniser. Anything that needs a model is marked `slow`.
+- Only `recogniser.py` may know a speech-to-text library.
+- Everything that can change a transcript belongs into `Recogniser.identity`, because it is the cache key.
+- Never resample, scale or fade the samples of a snippet.
+- Never overwrite an existing output folder. Write to a temporary folder and rename it at the end.
+- Use the libraries for normalisation, alignment and sentence splitting. Do not add rules for single words.
+- Do not commit audio or transcripts from the datasets.

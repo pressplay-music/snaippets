@@ -121,5 +121,5 @@ No script is needed: `download.py` and the `snaippets` command are enough.
 
 **Files:** `README.md`, `AGENTS.md`, `CLAUDE.md` (imports `AGENTS.md` only)
 
-- [ ] README: real install and usage, loading the snippets with `datasets[audio]`, the measured example result from the saved `summary.json`, limits, dataset credit; everything moved to 0.2 is marked as planned
+- [ ] README: real install and usage, loading the snippets with `datasets[audio]`, limits, dataset credit; everything moved to 0.2 is marked as planned
 - [ ] Follow the README in a fresh clone and a new environment, then run all tests including `slow`
