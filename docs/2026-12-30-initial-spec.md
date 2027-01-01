@@ -588,7 +588,7 @@ optimistic, because the larger model was also used for the estimate above.
 | Position        | missing word between, before and after recognised words; time from the enhanced version                                                                                                  |
 | Extraction      | gap larger and smaller than the padding, no gap, `--all-sentences`, file boundaries, several errors in one sentence, division of long sentences, `no_position`, sample-identical content |
 | Cache           | second run without recogniser calls; changed audio or options cause a miss                                                                                                               |
-| Output          | `load_dataset("audiofolder", ...)` returns all audio columns, read with `Audio(decode=False)`; HTML escaping; non-empty output folder                                                     |
+| Output          | `load_dataset("audiofolder", ...)` returns all audio columns (without PyTorch, which `datasets` needs to decode them); HTML escaping; non-empty output folder                              |
 | End to end      | fake recogniser with and without enhanced audio, and without errors                                                                                                                      |
 
 Tests use generated audio and need no network or model. One test with the real model is marked `slow` and excluded by

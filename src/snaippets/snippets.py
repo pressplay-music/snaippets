@@ -1,8 +1,11 @@
-"""Decide which part of a recording each sentence with an error covers."""
+"""Decide which part of a recording each sentence with an error covers, and write it to a file."""
 
 from collections.abc import Iterator, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from pathlib import Path
+
+import soundfile as sf
 
 from snaippets.compare import Comparison, Error
 from snaippets.inputs import Recording
@@ -10,6 +13,18 @@ from snaippets.recogniser import Transcript, Word
 from snaippets.text import Token, split_sentences
 
 MIN_SECONDS_PER_WORD = 0.1  # an unrecognised sentence with less room than this was probably never said
+
+# Sample formats that are kept, with the type that holds their samples without rounding. Everything else, such
+# as MP3, is decoded to float.
+_LOSSLESS = {
+    "PCM_U8": ("PCM_U8", "int16"),
+    "PCM_S8": ("PCM_U8", "int16"),  # WAV has no signed 8-bit format
+    "PCM_16": ("PCM_16", "int16"),
+    "PCM_24": ("PCM_24", "int32"),
+    "PCM_32": ("PCM_32", "int32"),
+    "FLOAT": ("FLOAT", "float32"),
+    "DOUBLE": ("DOUBLE", "float64"),
+}
 
 WordRange = tuple[int, int]  # first and last word
 
@@ -122,6 +137,22 @@ def plan_snippets(
             )
         )
     return snippets, skipped
+
+
+def file_name(snippet: Snippet) -> str:
+    return f"{snippet.id}_original.wav"
+
+
+def cut(source: Path, snippets: Sequence[Snippet], folder: Path) -> None:
+    """Write every snippet of one recording as a WAV file, with unchanged samples and all channels."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with sf.SoundFile(source) as file:
+        subtype, dtype = _LOSSLESS.get(file.subtype, ("FLOAT", "float32"))
+        for snippet in snippets:
+            first, last = round(snippet.start * file.samplerate), round(snippet.end * file.samplerate)
+            file.seek(first)
+            samples = file.read(last - first, dtype=dtype, always_2d=True)
+            sf.write(folder / file_name(snippet), samples, file.samplerate, subtype=subtype, format="WAV")
 
 
 def _heard_spans(tokens: Sequence[Token], words: Sequence[Word], duration: float) -> list[Span]:

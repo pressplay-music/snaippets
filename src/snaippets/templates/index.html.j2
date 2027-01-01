@@ -1,0 +1,130 @@
+{%- macro percent(value) %}{{ "%.1f" | format(value * 100) }} %{% endmacro -%}
+{%- macro words(marked) -%}
+  {%- for word, type in marked -%}
+    {%- if not loop.first %} {% endif -%}
+    {%- if type %}<mark class="{{ type }}">{{ word }}</mark>{% else %}{{ word }}{% endif -%}
+  {%- endfor -%}
+{%- endmacro -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>snaippets report</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: light-dark(#1d2329, #e4e7ea); --soft: light-dark(#5c6670, #9aa4ae);
+    --page: light-dark(#f6f7f8, #15181b); --card: light-dark(#ffffff, #1e2226); --line: light-dark(#dde1e5, #343a40);
+    --replaced: light-dark(#fbe3b5, #5c4410); --missing: light-dark(#f8cfcb, #6a2b26); --invented: light-dark(#cfe0fa, #23426e);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 56rem; padding: 2rem 1rem 4rem; background: var(--page); color: var(--text);
+         font: 1rem/1.55 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  p { margin: .25rem 0 1rem; }
+  .soft { color: var(--soft); }
+  table { border-collapse: collapse; margin: 0 0 1.5rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: .3rem 1.5rem .3rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; overflow-wrap: anywhere; }
+  th { color: var(--soft); font-weight: 500; }
+  form { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center;
+         padding: .75rem 0; background: var(--page); border-bottom: 1px solid var(--line); }
+  input[type=search] { flex: 1 1 14rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px;
+                       background: var(--card); color: inherit; font: inherit; }
+  article { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  article[hidden] { display: none; }
+  header { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
+  header .soft { overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .6rem 0 .8rem; }
+  dt { color: var(--soft); }
+  dd { margin: 0; }
+  mark, .tag { padding: .05em .3em; border-radius: 4px; color: inherit; }
+  .replaced { background: var(--replaced); } .missing { background: var(--missing); } .invented { background: var(--invented); }
+  .tag { font-size: .85rem; }
+  audio { display: block; width: 100%; height: 2.5rem; }
+</style>
+</head>
+<body>
+<h1>snaippets report</h1>
+<p class="soft">{{ summary.snippets }} snippets from {{ summary.sentences }} sentences in {{ summary.recordings }}
+  recording{{ "" if summary.recordings == 1 else "s" }}. Recogniser: {{ summary.recogniser.backend }}, {{ summary.recogniser.model }}.</p>
+
+<table>
+  <tr><th>Words</th><th>Number</th><th>Rate</th></tr>
+  {%- for type in error_types %}
+  <tr><td><span class="tag {{ type }}">{{ type }}</span></td><td>{{ summary.errors[type] }}</td><td>{{ percent(summary.error_rates.total[type]) }}</td></tr>
+  {%- endfor %}
+  <tr><td>Word error rate</td><td>{{ summary.errors.values() | sum }}</td><td>{{ percent(summary.error_rates.total.wer) }}</td></tr>
+  <tr><td class="soft">Not counted</td><td>{{ summary.uncounted }}</td><td></td></tr>
+</table>
+
+{% if summary.recordings > 1 -%}
+<details>
+  <summary>Error rates per recording</summary>
+  <table>
+    <tr><th>Recording</th><th>Total</th>{% for type in error_types %}<th>{{ type }}</th>{% endfor %}</tr>
+    {%- for id, rates in summary.error_rates.recordings.items() %}
+    <tr><td>{{ id }}</td><td>{{ percent(rates.wer) }}</td>{% for type in error_types %}<td>{{ percent(rates[type]) }}</td>{% endfor %}</tr>
+    {%- endfor %}
+  </table>
+</details>
+{%- endif %}
+
+{% if summary.skipped -%}
+<details>
+  <summary>{{ summary.skipped | length }} skipped sentences</summary>
+  <ul>{% for item in summary.skipped %}<li>{{ item.recording }}: {{ item.text }} ({{ item.reason }})</li>{% endfor %}</ul>
+</details>
+{%- endif %}
+
+{% if entries -%}
+<form>
+  {%- for type in error_types %}
+  <label><input type="checkbox" value="{{ type }}" checked> {{ type }}</label>
+  {%- endfor %}
+  <input type="search" placeholder="Search for a word or recording" aria-label="Search for a word or recording">
+  <span class="soft" id="count" aria-live="polite"></span>
+</form>
+{% for entry in entries %}
+<article data-types="{{ entry.types | join(' ') }}" data-search="{{ entry.search }}">
+  <header>
+    <strong>{{ entry.id }}</strong>
+    <span class="soft">{{ entry.recording }}, {{ entry.time }}</span>
+    {% for type in entry.types %}<span class="tag {{ type }}">{{ type }}</span> {% endfor %}
+  </header>
+  <dl>
+    <dt>Reference</dt><dd>{{ words(entry.text) }}</dd>
+    <dt>Heard</dt><dd>{% if entry.heard %}{{ words(entry.heard) }}{% else %}<span class="soft">nothing</span>{% endif %}</dd>
+  </dl>
+  <audio controls preload="none" src="{{ entry.audio }}"></audio>
+</article>
+{% endfor %}
+<script>
+  const form = document.querySelector("form");
+  const articles = [...document.querySelectorAll("article")];
+  function update() {
+    const types = [...form.querySelectorAll("input[type=checkbox]:checked")].map((box) => box.value);
+    const search = form.querySelector("input[type=search]").value.trim().toLowerCase();
+    let shown = 0;
+    for (const article of articles) {
+      const matches = article.dataset.types.split(" ").some((type) => types.includes(type))
+        && article.dataset.search.includes(search);
+      article.hidden = !matches;
+      shown += matches;
+    }
+    document.getElementById("count").textContent = `${shown} of ${articles.length}`;
+  }
+  form.addEventListener("input", update);
+  form.addEventListener("submit", (event) => event.preventDefault());
+  // Start one player at a time.
+  document.addEventListener("play", (event) => {
+    for (const player of document.querySelectorAll("audio")) if (player !== event.target) player.pause();
+  }, true);
+  update();
+</script>
+{%- else -%}
+<p>No errors were found, so there are no snippets.</p>
+{%- endif %}
+</body>
+</html>

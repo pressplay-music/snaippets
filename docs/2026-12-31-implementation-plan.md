@@ -83,11 +83,11 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 **Files:** `src/snaippets/report.py`, `src/snaippets/templates/index.html.j2`, `tests/test_report.py`; add `cut` to `snippets.py`, `tests/test_cut.py`
 
-**Produces:** `cut(source: Path, snippets: Sequence[Snippet], folder: Path) -> None`; `write_report(folder: Path, snippets: Sequence[Snippet], summary: dict) -> None`
+**Produces:** `cut(source: Path, snippets: Sequence[Snippet], folder: Path) -> None`; `write_report(folder: Path, snippets: Sequence[Snippet], summary: dict, sample_rates: dict[str, int]) -> None` (one sample rate per recording ID)
 
-- [ ] Audio tests: samples and subtype identical to the source for 16-bit and 24-bit WAV and FLAC, stereo included; MP3 snippets are float WAV and match the same range of a full decode within 1e-6, because decoding after a seek rounds differently. The length in an MP3 header can be an estimate, so the last snippet ends at the real end
-- [ ] Report tests: `load_dataset("audiofolder")` with `Audio(decode=False)` has the column `original`; fields match spec section 9 without the enhanced ones; `<script>` in a transcript is escaped
-- [ ] Implement. The page shows rates, one entry per snippet with marked errors and a `preload="none"` player, a filter by error type, and search. No network access
+- [x] Audio tests: samples and subtype identical to the source for 16-bit and 24-bit WAV and FLAC, stereo included; MP3 snippets are float WAV and match the same range of a full decode within 1e-6, because decoding after a seek rounds differently. The length in an MP3 header can be an estimate, so the last snippet ends at the real end
+- [x] Report tests: `load_dataset("audiofolder")` has the column `original`; fields match spec section 9 without the enhanced ones; `<script>` in a transcript is escaped
+- [x] Implement. The page shows rates, one entry per snippet with marked errors and a `preload="none"` player, a filter by error type, and search. No network access
 
 ### Task 6: Pipeline and command line
 
@@ -120,5 +120,5 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 **Files:** `README.md`, `AGENTS.md`, `CLAUDE.md` (imports `AGENTS.md` only)
 
-- [ ] README: real install and usage, the measured example result from the saved `summary.json`, limits, dataset credit; everything moved to 0.2 is marked as planned
+- [ ] README: real install and usage, loading the snippets with `datasets[audio]`, the measured example result from the saved `summary.json`, limits, dataset credit; everything moved to 0.2 is marked as planned
 - [ ] Follow the README in a fresh clone and a new environment, then run all tests including `slow`
