@@ -2,8 +2,8 @@
 
 Date: 2026-12-31. Status: draft for review.
 
-This is the technical specification for version 0.1. An implementation plan with ordered tasks is derived
-from it.
+This is the technical specification for version 0.1. The ordered tasks derived from it are in the
+[implementation plan](2026-12-31-implementation-plan.md).
 
 **Fixed:** the purpose and goals (1, 2), the required input (7), the labelling rules (8.4) and the content of
 the output (9). Changing these needs a decision by the project owner.
