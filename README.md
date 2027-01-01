@@ -3,7 +3,19 @@
 **Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
 for further analysis.**
 
-> Status: early design. Nothing described here is implemented yet.
+> Status: in development. Checking input files and recognising speech work. Finding errors, extracting snippets and the
+> `snaippets` command do not exist yet. See the
+> [implementation plan](docs/2026-12-31-implementation-plan.md).
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```
+scripts/setup.sh                        # install packages, download an example recording
+uv run python scripts/check_inputs.py   # check the input files
+uv run pytest                           # run the tests
+```
 
 ## The problem
 
@@ -42,7 +54,7 @@ In addition, snaippets reports the word error rate in total, per recording and p
 | `missing`  | the word was not recognised                        |
 | `invented` | a word was recognised that is not in the reference |
 
-### Optional: compare a processed version
+### Optional: compare a processed version (planned after 0.1)
 
 A second version of the recordings can be added, for example the output of a speech enhancement model. Each
 `replaced` or `missing` word is then also labelled by the effect of the processing:
@@ -61,7 +73,7 @@ If the transcript is wrong, a correct result counts as an error. With `--check-r
 transcribes the recordings as well. Errors that both models share are excluded and listed separately. Some words that
 are difficult for both models are excluded too.
 
-### Optional: extract all sentences
+### Optional: extract all sentences (planned after 0.1)
 
 With `--all-sentences`, snaippets divides the complete recordings into sentences, with or without errors.
 
@@ -87,7 +99,8 @@ and labels such as speaker or type of noise, are planned. See section 15 of the 
 ```
 snaippets --audio recordings/ --transcripts transcripts/ --out report/
 
-# optional: --enhanced enhanced/  --check-reference  --all-sentences
+# optional: --check-reference
+# after 0.1: --enhanced enhanced/  --all-sentences
 ```
 
 A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`.
