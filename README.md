@@ -1,7 +1,6 @@
 # snaippets
 
-**Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
-for further analysis.**
+**Hear what your speech recogniser gets wrong.**
 
 Evaluating a speech-to-text model gives you an error rate and a list of wrong words, but not the matching audio. The
 errors are spread over recordings that last minutes or hours, and the words a model missed have no position at all.
@@ -58,7 +57,39 @@ listed separately.
 Typical cases are misheard technical terms, names and word endings in the transcript. Some errors that both models make are
 excluded too, so the lower rate is not the true error rate.
 
-## Limits
+## Use your own model or chain
+
+snaippets is built to be extended. It does not depend on Whisper: it only needs recognised words with their times. Any
+other model, a cloud service or a complete chain, for example noise reduction, voice activity detection and recognition,
+can be connected with a small class:
+
+```python
+from pathlib import Path
+from snaippets.pipeline import run
+from snaippets.recogniser import Transcript, Word
+
+class MyChain:
+    # Everything that can change the result. Stored transcripts are reused as long as this stays the same.
+    identity = {"backend": "my-chain", "model": "denoiser 1.2 + recogniser 3.0"}
+
+    def transcribe(self, samples, sample_rate):  # mono audio at its original sample rate
+        words = my_recogniser(my_denoiser(samples), sample_rate)
+        return Transcript(
+            text=" ".join(word.text for word in words),
+            words=tuple(Word(word.text, word.start, word.end, None) for word in words),
+        )
+
+run(Path("recordings"), Path("transcripts"), Path("report"), MyChain())
+```
+
+The chain is then evaluated as a whole, with the same snippets and report. Planned for later versions:
+
+- comparing recordings before and after processing, and labelling which errors the processing fixed or caused,
+- chains that are configured in a file, without writing code,
+- additional labels for each snippet, such as the speaker or the type of noise,
+- more languages.
+
+## Limits of version 0.1
 
 - A transcript is required, and it should contain punctuation. Without it, recordings are divided at pauses.
 - English only. Files that contain a single sentence gain little, because they are already snippets.
@@ -70,9 +101,7 @@ excluded too, so the lower rate is not the true error rate.
 
 ## Further information
 
-- [Specification](docs/2026-12-30-initial-spec.md): how version 0.1 works in detail, and what is planned. The next step is
-  to compare a processed version of the recordings, for example after speech enhancement, and to label which errors it
-  fixed or caused.
+- [Specification](docs/2026-12-30-initial-spec.md): how version 0.1 works in detail, and ideas for later versions.
 - [AGENTS.md](AGENTS.md): how to work on the code.
 
 The examples come from [Earnings-21 and Earnings-22](https://github.com/revdotcom/speech-datasets) by Rev
