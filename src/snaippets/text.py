@@ -10,7 +10,8 @@ import sentencex
 from whisper_normalizer.english import EnglishTextNormalizer
 
 # Passages without a reliable reference, such as "<inaudible>" or "(laughs)". The normaliser removes them too.
-BRACKETS = re.compile(r"[<\[][^>\]]*[>\]]|\([^)]+\)")
+# A bracket that is never closed ends at the next one, so that it cannot hide the text in between.
+BRACKETS = re.compile(r"[<\[][^<>\[\]]*[>\]]|\([^()]+\)")
 
 _BLANK_LINE = re.compile(r"\n\s*\n")
 _SIGNS = str.maketrans("", "", "$€£¢%")
@@ -59,16 +60,28 @@ def _paragraphs(text: str) -> list[str]:
     return [text[a:b] for a, b in zip([0, *ends], [*ends, len(text)], strict=True) if a < b]
 
 
-def tokenize(words: Sequence[str]) -> list[Token]:
-    """Normalise the whole text, because numbers can span words, and link each token to its source words."""
+def tokenize(words: Sequence[str], sentences: Sequence[Sentence] | None = None) -> list[Token]:
+    """Normalise a text and link each token to its source words. No word may contain a space.
+
+    Numbers can span several words, so words are normalised together, but only within a sentence: "in 2020.
+    One thing" is not the number 2021.
+    """
     text = " ".join(words)
-    tokens = _clean(text)
+    visible = _blank_brackets(text).split(" ")
+    tokens: list[Token] = []
+    for sentence in split_sentences(text) if sentences is None else sentences:
+        tokens += _tokenize_range(visible, range(sentence.first_word, sentence.last_word + 1))
+    return tokens
+
+
+def _tokenize_range(words: Sequence[str], numbers: range) -> list[Token]:
+    tokens = _clean(" ".join(words[number] for number in numbers))
 
     # Normalising each word separately shows its origin. The lists differ only where words were combined.
     separate: list[str] = []
     origin: list[int] = []
-    for number, word in enumerate(_blank_brackets(text).split(" ")):
-        for token in _clean(word):
+    for number in numbers:
+        for token in _clean(words[number]):
             separate.append(token)
             origin.append(number)
 
@@ -79,7 +92,8 @@ def tokenize(words: Sequence[str]) -> list[Token]:
             first += origin[b1:b2]
             last += origin[b1:b2]
         elif a1 < a2:  # combined words: every token of the section gets the whole range
-            span = (origin[b1], origin[b2 - 1]) if b1 < b2 else (last[-1], last[-1]) if last else (0, 0)
+            nearest = last[-1] if last else numbers[0]
+            span = (origin[b1], origin[b2 - 1]) if b1 < b2 else (nearest, nearest)
             first += [span[0]] * (a2 - a1)
             last += [span[1]] * (a2 - a1)
         elif last:  # "five dollars" becomes "$5": "dollars" belongs to the number before it

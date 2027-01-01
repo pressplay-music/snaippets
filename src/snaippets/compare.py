@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from snaippets.recogniser import Transcript
-from snaippets.text import Token, align, bracket_gaps, tokenize, unify_spaces
+from snaippets.text import Token, align, bracket_gaps, split_sentences, tokenize, unify_spaces
 
 ErrorType = Literal["replaced", "missing", "invented"]
 ERROR_TYPES: tuple[ErrorType, ...] = ("replaced", "missing", "invented")
@@ -33,7 +33,7 @@ class Comparison:
 
 def compare(reference: str, transcript: Transcript, ignore_stutters: bool = True) -> Comparison:
     words = reference.split()
-    original = tokenize(words)
+    original = tokenize(words, split_sentences(reference))
     ref, hyp = unify_spaces(original, tokenize([word.text for word in transcript.words]))
     gaps = bracket_gaps(words, ref)
 
@@ -105,19 +105,38 @@ def _place(comparison: Comparison, error: Error) -> tuple[int | None, str | None
 
 
 def _stutters(words: Sequence[str], ref: Sequence[Token], matches: Sequence[int | None]) -> set[int]:
-    """Find missing words that are broken off ("tw- 2020") or repeated ("I, I will").
+    """Find missing words that are broken off ("tw- 2020") or repeated ("I, I will", "it's, it's good").
 
-    If no copy of a repeated word was recognised, the last copy still counts as missing.
+    If no copy of a repeated word was recognised, one copy still counts as missing.
     """
-    found = set()
-    start = 0
-    while start < len(ref):
-        end = start + 1
-        while end < len(ref) and ref[end].text == ref[start].text:
-            end += 1
-        copies = range(start, end)
-        missing = [n for n in copies if matches[n] is None]
-        found.update(missing if len(missing) < len(copies) else missing[:-1])
-        found.update(n for n in missing if words[ref[n].last_word].rstrip(",.;:?!").endswith("-"))
-        start = end
+    found = {
+        n
+        for n, token in enumerate(ref)
+        if matches[n] is None and words[token.last_word].rstrip(",.;:?!").endswith("-")
+    }
+    # A word can have several tokens: "it's" becomes "it is". Repetitions are searched among single tokens,
+    # which finds "I, I'm", and among whole words, which finds "it's, it's".
+    for units in ([range(n, n + 1) for n in range(len(ref))], _tokens_by_word(ref)):
+        start = 0
+        while start < len(units):
+            texts = [ref[n].text for n in units[start]]
+            end = start + 1
+            while end < len(units) and [ref[n].text for n in units[end]] == texts:
+                end += 1
+            copies = range(units[start].start, units[end - 1].stop)
+            missing = [n for n in copies if matches[n] is None]
+            # As many tokens as one copy has must be recognised. Otherwise the rest is really missing.
+            lacking = max(0, len(texts) - (len(copies) - len(missing)))
+            found.update(missing[: len(missing) - lacking])
+            start = end
     return found
+
+
+def _tokens_by_word(ref: Sequence[Token]) -> list[range]:
+    groups: list[range] = []
+    for n, token in enumerate(ref):
+        if groups and ref[n - 1].first_word == token.first_word:
+            groups[-1] = range(groups[-1].start, n + 1)
+        else:
+            groups.append(range(n, n + 1))
+    return groups

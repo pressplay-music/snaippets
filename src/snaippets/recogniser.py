@@ -4,6 +4,7 @@ import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import version
+from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
@@ -66,7 +67,16 @@ class FasterWhisper:
             "device": "auto",
             "compute_type": "default",
             **self.OPTIONS,
+            **self._local_files(),
         }
+
+    def _local_files(self) -> dict[str, Any]:
+        """Describe the files of a local model, so that a model replaced in the same folder is noticed."""
+        folder = Path(self.model)
+        if not folder.is_dir():
+            return {}
+        files = sorted(path for path in folder.rglob("*") if path.is_file())
+        return {"files": [(str(f.resolve()), f.stat().st_size, f.stat().st_mtime_ns) for f in files]}
 
     def transcribe(self, samples: Samples, sample_rate: int) -> Transcript:
         import soxr

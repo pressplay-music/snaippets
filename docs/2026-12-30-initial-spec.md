@@ -295,6 +295,7 @@ model loads:
 - a recording without a transcript, or a transcript that is empty after normalisation
 - a file missing in the enhanced folder
 - unreadable audio
+- an MP3 file whose length is stored wrongly or not at all, because it would be read only in part
 - different sample rates, channel counts or lengths between versions of one recording
 
 Transcripts without a recording are ignored and counted in the summary. Versions must be synchronised by the
@@ -337,7 +338,8 @@ Two differences remain after normalisation and are removed on both sides: curren
 without any letter or digit.
 
 For recognised text, the source words provide the time and probability. For the reference, they provide the
-sentence. A token made from words of two sentences belongs to the sentence of its first word.
+sentence. Words are normalised together only within a sentence, in both texts. Otherwise "in 2020. One thing" would
+become the number 2021.
 
 ### 8.3 Align words
 
@@ -358,7 +360,7 @@ not counted.
 **Stutters.** Verbatim references contain repeated and broken-off words ("I, I will", "tw- 2020"), which recognisers
 often leave out. A `missing` word is not counted if it is identical to the word directly before or after it in the
 reference, or if it ends with a hyphen in the reference. If no copy of a repeated word was recognised, one copy is still
-counted as `missing`. Repetitions invented by the recogniser are counted. The setting
+counted as `missing`. This also applies to words that become several tokens, such as "it's, it's". Repetitions invented by the recogniser are counted. The setting
 `ignore_stutters = false` disables this rule.
 
 **Different spaces.** Words with the same letters but different spaces, such as "cashflow" and "cash flow", are not an

@@ -76,3 +76,23 @@ def test_reading_stops_at_the_real_end_when_the_header_promises_more(tmp_path, w
     monkeypatch.setattr(sf.SoundFile, "frames", property(lambda file: 16105))
     transcribe_cached(path, recogniser, None)
     assert len(recogniser.calls[0][0]) == 16000
+
+
+def test_damaged_audio_is_reported_with_its_name(tmp_path, write_audio):
+    path = write_audio(tmp_path / "damaged.flac", seconds=5)
+    path.write_bytes(path.read_bytes()[:40000])
+    with pytest.raises(OSError, match="damaged.flac"):
+        transcribe_cached(path, FakeRecogniser(), None)
+
+
+def test_words_with_spaces_are_divided_and_empty_ones_dropped(tmp_path, write_audio):
+    class Phrases(FakeRecogniser):
+        def transcribe(self, samples, sample_rate):
+            return Transcript(
+                "New York City",
+                (Word("New York", 1, 2, 0.5), Word(" ", 2, 2, None), Word("City", 2, 3, None)),
+            )
+
+    transcript, _ = transcribe_cached(write_audio(tmp_path / "a.wav"), Phrases(), None)
+    expected = (Word("New", 1, 1.5, 0.5), Word("York", 1.5, 2, 0.5), Word("City", 2, 3, None))
+    assert transcript.words == expected

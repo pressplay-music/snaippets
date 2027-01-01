@@ -1,8 +1,10 @@
 """Find recordings and their transcripts, and report every problem before any model loads."""
 
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+import av
 import soundfile as sf
 
 from snaippets.text import tokenize
@@ -12,6 +14,7 @@ SUPPORTED = {
     ".flac",
     ".mp3",
     ".ogg",
+    ".oga",
     ".opus",
     ".aif",
     ".aiff",
@@ -21,7 +24,7 @@ SUPPORTED = {
     ".w64",
     ".rf64",
 }
-UNSUPPORTED = {".m4a", ".mp4", ".aac", ".webm", ".wma", ".mov", ".mkv", ".amr"}
+UNSUPPORTED = {".m4a", ".mp4", ".aac", ".webm", ".wma", ".mov", ".mkv", ".amr", ".3gp"}
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,9 @@ def load_recordings(audio: Path, transcripts: Path) -> tuple[list[Recording], in
     if not files and not problems:
         problems.append(f"{audio}: no audio files found")
 
-    texts = {_id(path, transcripts): path for path in _visible_files(transcripts) if path.suffix == ".txt"}
+    texts = {
+        _id(path, transcripts): path for path in _visible_files(transcripts) if path.suffix.lower() == ".txt"
+    }
 
     recordings = []
     for id, paths in sorted(files.items()):
@@ -94,12 +99,29 @@ def _visible_files(folder: Path) -> list[Path]:
 
 
 def _id(path: Path, folder: Path) -> str:
-    return path.relative_to(folder).with_suffix("").as_posix()
+    # Accents can be stored as one or two characters. Both mean the same name.
+    return unicodedata.normalize("NFC", path.relative_to(folder).with_suffix("").as_posix())
 
 
 def _check_audio(path: Path) -> str | None:
     try:
-        info = sf.info(path)
+        with sf.SoundFile(path) as file:
+            frames, seconds, seekable = file.frames, file.frames / file.samplerate, file.seekable()
     except (sf.LibsndfileError, OSError) as error:
         return f"{path}: cannot be read as audio ({error})"
-    return None if info.frames > 0 else f"{path}: contains no audio"
+    if frames == 0:
+        return f"{path}: contains no audio"
+    if not seekable:
+        return f"{path}: this audio format is not supported, convert the file to WAV or FLAC"
+    if path.suffix.lower() == ".mp3" and _mp3_seconds(path) > seconds + 0.5:
+        return f"{path}: the length stored in this MP3 is wrong or missing, convert the file to WAV or FLAC"
+    return None
+
+
+def _mp3_seconds(path: Path) -> float:
+    """Add up the length of all packets. Without a header, libsndfile only estimates it and stops there."""
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        return float(
+            sum(packet.duration or 0 for packet in container.demux(stream)) * (stream.time_base or 0)
+        )

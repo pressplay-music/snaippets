@@ -116,6 +116,13 @@ def plan_snippets(
 
         previous_end = extended[parts[number - 1].tokens[-1]].end if number > 0 else None
         next_start = extended[parts[number + 1].tokens[0]].start if number + 1 < len(parts) else None
+        cut_start, cut_end = (
+            _cut_before(start, previous_end, padding),
+            _cut_after(end, next_start, padding, duration),
+        )
+        if cut_end - cut_start < MIN_SECONDS_PER_WORD:
+            skipped.append(Skipped(recording.id, text, "no_position"))
+            continue
         first_heard = min((token.first_word for token in heard), default=0)
         last_heard = max((token.last_word for token in heard), default=-1)
         snippets.append(
@@ -124,8 +131,8 @@ def plan_snippets(
                 recording_id=recording.id,
                 text=text,
                 heard=" ".join(word.text for word in transcript.words[first_heard : last_heard + 1]),
-                start=_cut_before(start, previous_end, padding),
-                end=_cut_after(end, next_start, padding, duration),
+                start=cut_start,
+                end=cut_end,
                 errors=tuple(
                     _locate(error, comparison, spans, heard_spans, part.first_word, first_heard)
                     for error in found

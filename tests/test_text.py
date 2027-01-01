@@ -75,3 +75,27 @@ def test_bracket_gaps(text, expected):
 
 def test_token_is_a_value():
     assert Token("a", 0, 0) == Token("a", 0, 0)
+
+
+def test_numbers_are_not_joined_across_sentences():
+    words = ["We", "started", "in", "2020.", "One", "thing", "changed."]
+    assert [t.text for t in tokenize(words)] == ["we", "started", "in", "2020", "one", "thing", "changed"]
+
+
+def test_unclosed_bracket_does_not_hide_the_following_text():
+    words = ["This", "[inaudible", "is", "heard.", "And", "this", "too.", "[laughs]", "Yes."]
+    assert [t.text for t in tokenize(words)] == [
+        "this",
+        "inaudible",
+        "is",
+        "heard",
+        "and",
+        "this",
+        "too",
+        "yes",
+    ]
+
+
+def test_bracketed_passage_with_several_sentences():
+    words = ["Well,", "[no", "audio.", "Please", "wait.]", "thanks."]
+    assert [t.text for t in tokenize(words)] == ["well", "thanks"]

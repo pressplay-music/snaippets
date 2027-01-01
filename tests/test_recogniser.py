@@ -30,3 +30,13 @@ def test_real_model_accepts_any_sample_rate():
 def test_unknown_model_name_is_an_input_problem():
     with pytest.raises(InputError, match="no-such-model"):
         FasterWhisper("no-such-model").transcribe(np.zeros(16000, dtype=np.float32), 16000)
+
+
+def test_identity_changes_with_the_content_of_a_local_model(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "model.bin").write_bytes(b"first")
+    first = FasterWhisper(str(model)).identity
+    assert FasterWhisper(str(model)).identity == first
+    (model / "model.bin").write_bytes(b"second version")
+    assert FasterWhisper(str(model)).identity != first

@@ -179,3 +179,17 @@ def test_excluded_errors_produce_no_snippet():
     assert [e.error.expected for e in only(plan("We sold ten red cars.", heard, exclude={0})).errors] == [
         "red"
     ]
+
+
+def test_wrong_number_at_the_end_of_a_sentence_stays_in_its_sentence():
+    reference = "We started in 2020. One thing changed."
+    snippet = only(plan(reference, spoken("We started in 2030. One thing changed.", 1)))
+    assert (snippet.text, snippet.heard) == ("We started in 2020.", "We started in 2030.")
+    assert (snippet.errors[0].text_words, snippet.errors[0].heard_words) == ((3, 3), (3, 3))
+
+
+def test_snippet_without_any_audio_is_skipped():
+    heard = [("All.", 1, 1.5), ("Yeah.", 1.5, 1.5), ("Good.", 1.5, 2)]
+    snippets, skipped = plan("All. Yes. Good.", heard)
+    assert snippets == []
+    assert [(s.text, s.reason) for s in skipped] == [("Yes.", "no_position")]

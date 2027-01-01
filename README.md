@@ -23,7 +23,8 @@ sentences, or to find out what is missing in a training set.
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Runs locally on macOS and Linux.
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Runs locally on Linux and
+on Macs with Apple silicon (macOS 14 or newer).
 
 ```
 git clone https://github.com/pressplay-music/snaippets.git
@@ -46,6 +47,7 @@ report/
 ```
 
 For your own recordings, a recording and its transcript need the same name, for example `call_01.wav` and `call_01.txt`.
+WAV, FLAC, MP3, OGG and AIFF are supported.
 `uv run snaippets --help` lists all options, including other Whisper models.
 
 ## Mistakes in the transcript
@@ -68,6 +70,7 @@ from pathlib import Path
 from snaippets.pipeline import run
 from snaippets.recogniser import Transcript, Word
 
+
 class MyChain:
     # Everything that can change the result. Stored transcripts are reused as long as this stays the same.
     identity = {"backend": "my-chain", "model": "denoiser 1.2 + recogniser 3.0"}
@@ -78,6 +81,7 @@ class MyChain:
             text=" ".join(word.text for word in words),
             words=tuple(Word(word.text, word.start, word.end, None) for word in words),
         )
+
 
 run(Path("recordings"), Path("transcripts"), Path("report"), MyChain())
 ```

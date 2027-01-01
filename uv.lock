@@ -1746,6 +1746,8 @@ name = "snaippets"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "faster-whisper" },
     { name = "jinja2" },
     { name = "jiwer" },
@@ -1767,6 +1769,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "av", specifier = ">=11" },
     { name = "faster-whisper", specifier = ">=1.2,<2" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "jiwer", specifier = ">=4,<5" },

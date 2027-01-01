@@ -117,3 +117,30 @@ def test_errors_next_to_differently_spaced_words_are_kept():
 
 def test_numbers_with_other_spaces_stay_an_error():
     assert compare("It was 10 5 then.", heard("it was 105 then")).errors != ()
+
+
+@pytest.mark.parametrize(
+    ("reference", "recognised"),
+    [
+        ("It's, it's good.", "It's good"),
+        ("We're, we're, we're here.", "We're here"),
+        ("I don't, don't know.", "I don't know"),
+        ("I, I'm going.", "I'm going"),
+    ],
+)
+def test_repeated_contractions_are_stutters(reference, recognised):
+    assert compare(reference, heard(recognised)).errors == ()
+
+
+def test_repeated_contraction_that_was_never_heard_is_counted_once():
+    assert errors(compare("It's, it's good.", heard("good"))) == [
+        ("missing", "it", None),
+        ("missing", "is", None),
+    ]
+
+
+def test_wrong_number_before_a_number_word_in_the_next_sentence():
+    result = compare(
+        "We started in 2020. One thing changed.", heard("We started in 2030. One thing changed.")
+    )
+    assert errors(result) == [("replaced", "2020", "2030")]

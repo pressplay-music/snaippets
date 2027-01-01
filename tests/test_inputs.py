@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import av
+import numpy as np
 import pytest
+import soundfile as sf
 
 from snaippets.inputs import InputError, load_recordings
 
@@ -117,3 +120,32 @@ def test_transcript_with_nothing_but_fillers_has_no_words(audio, transcripts, wr
     (transcripts / "a.txt").write_text("Um, uh. Mhm.")
     with pytest.raises(InputError, match="no words"):
         load_recordings(audio, transcripts)
+
+
+def copy_without_length(source, target):
+    """Copy an MP3 without the optional header that contains its length."""
+    with av.open(str(source)) as old, av.open(str(target), "w", options={"write_xing": "0"}) as new:
+        stream = new.add_stream_from_template(old.streams.audio[0])
+        for packet in old.demux(audio=0):
+            if packet.dts is not None:
+                packet.stream = stream
+                new.mux(packet)
+
+
+def test_mp3_that_would_be_cut_short_is_a_problem(audio, transcripts, tmp_path):
+    loudness = np.repeat(np.random.default_rng(1).choice([0.001, 0.3], 40), 16000)
+    samples = np.random.default_rng(0).normal(0, 0.3, len(loudness)) * loudness
+    sf.write(tmp_path / "full.mp3", samples, 16000, bitrate_mode="VARIABLE")
+    (transcripts / "a.txt").write_text("Hello.")
+
+    (audio / "a.mp3").write_bytes((tmp_path / "full.mp3").read_bytes())
+    assert len(load_recordings(audio, transcripts)[0]) == 1
+    copy_without_length(tmp_path / "full.mp3", audio / "a.mp3")
+    with pytest.raises(InputError, match="length"):
+        load_recordings(audio, transcripts)
+
+
+def test_transcript_extension_and_accents_may_be_written_differently(audio, transcripts, write_audio):
+    write_audio(audio / "cafe\u0301.wav")
+    (transcripts / "caf\u00e9.TXT").write_text("Hello.")
+    assert [r.id for r in load_recordings(audio, transcripts)[0]] == ["caf\u00e9"]
