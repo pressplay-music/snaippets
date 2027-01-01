@@ -1,6 +1,6 @@
 # snaippets: specification
 
-Date: 2026-12-31. Status: initial specification, written before the code.
+Date: 2026-12-31. Status: started before the code, with later test results added.
 
 This is the technical specification for version 0.1. The ordered tasks derived from it are in the
 [implementation plan](2026-12-31-implementation-plan.md).
@@ -567,15 +567,15 @@ The dataset is [Earnings-21](https://github.com/revdotcom/speech-datasets/tree/m
 The transcripts are tables with one word per line. The columns for word times exist but were empty in the three files
 inspected so far. A few passages are marked `<inaudible>` or `<unk>`; they are handled as described in 8.3.
 
-`examples/earnings21/` contains a script that downloads selected calls, converts the transcripts to plain text and
-runs snaippets. The first example uses call `4386541`: 18 minutes, 5 speakers, 143 sentences, 5.5 MB.
+`examples/download.py` downloads selected calls and converts the transcripts to plain text. The first example
+uses call `4386541`: 18 minutes, 5 speakers, 143 sentences, 5.5 MB.
 
 A second example comes from [Earnings-22](https://github.com/revdotcom/speech-datasets/tree/main/earnings22), a dataset of
 accented English with the same licence and nearly the same format: call `4481221` of an Indian company, 21 minutes, 4.9 MB.
 With `small.en`, its word error rate is 8.3 %, compared with 4.9 % for the first call.
 
-No audio from the dataset is published or committed. The README links to the dataset, credits it and reports the
-measured result.
+No audio from the dataset is published or committed. The README links to the dataset and credits it.
+Its picture of a report shows two sentences.
 
 **Check before implementation (done on 2026-12-31).** The call above was processed with a throwaway script, using
 `mlx-whisper` with the model `small.en`.

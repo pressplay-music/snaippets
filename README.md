@@ -35,6 +35,10 @@ report/
 Every error has a time, the expected word and a type: `replaced` (a different word was recognised), `missing` (the word
 was not recognised) or `invented` (a word was recognised that is not in the reference).
 
+![Two entries of a report. In the first, the word "outperformed" is missing. In the second, "Star" was heard as "Store".](docs/report.png)
+
+*Two entries of a report. Text from [Earnings-21](https://github.com/revdotcom/speech-datasets) by Rev, CC BY-SA 4.0.*
+
 For your own recordings, a recording and its transcript need the same name, for example `call_01.wav` and `call_01.txt`.
 WAV, FLAC, MP3, OGG and AIFF are supported. `uv run snaippets --help` lists all options.
 
@@ -46,30 +50,6 @@ from datasets import load_dataset
 
 snippets = load_dataset("audiofolder", data_dir="report", split="train")
 ```
-
-### Choose a model
-
-`--model` selects the Whisper model. The default is `small.en`. It accepts:
-
-- a name, such as `tiny.en`, `medium.en` or `large-v3-turbo`,
-- the ID of a model on Hugging Face, such as `Systran/faster-whisper-large-v3`,
-- a folder with your own model, for example a fine-tuned one: `--model path/to/my-model`.
-
-Models from Hugging Face and your own must be in the CTranslate2 format. faster-whisper explains
-[how to convert a model](https://github.com/SYSTRAN/faster-whisper#model-conversion). For models other than Whisper, see
-[Use your own model or chain](#use-your-own-model-or-chain).
-
-### Stored transcripts
-
-Transcripts are stored in `~/.cache/snaippets`, so a second run with other settings, such as `--padding`, takes only
-seconds. A recording is transcribed again if its audio or the model changes. The stored files contain the recognised
-text. You can delete the folder at any time, or use `--no-cache` to neither read nor store transcripts.
-
-### Mistakes in the transcript
-
-If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
-transcribes the recordings as well (`large-v3-turbo`, about 1.6 GB). Errors that both models share are excluded and
-listed separately. Some of them are real errors, so the lower rate is not the true error rate.
 
 ## How it works
 
@@ -83,6 +63,30 @@ listed separately. Some of them are real errors, so the lower rate is not the tr
 5. **Report** the snippets as a web page and as a dataset ([report.py](src/snaippets/report.py)).
 
 [pipeline.py](src/snaippets/pipeline.py) connects these steps.
+
+## Choose a model
+
+`--model` selects the Whisper model. The default is `small.en`. It accepts:
+
+- a name, such as `tiny.en`, `medium.en` or `large-v3-turbo`,
+- the ID of a model on Hugging Face, such as `Systran/faster-whisper-large-v3`,
+- a folder with your own model, for example a fine-tuned one: `--model path/to/my-model`.
+
+Models from Hugging Face and your own must be in the CTranslate2 format. faster-whisper explains
+[how to convert a model](https://github.com/SYSTRAN/faster-whisper#model-conversion). For models other than Whisper, see
+[Use your own model or chain](#use-your-own-model-or-chain).
+
+## Stored transcripts
+
+Transcripts are stored in `~/.cache/snaippets`, so a second run with other settings, such as `--padding`, takes only
+seconds. A recording is transcribed again if its audio or the model changes. The stored files contain the recognised
+text. You can delete the folder at any time, or use `--no-cache` to neither read nor store transcripts.
+
+## Mistakes in the transcript
+
+If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
+transcribes the recordings as well (`large-v3-turbo`, about 1.6 GB). Errors that both models share are excluded and
+listed separately. Some of them are real errors, so the lower rate is not the true error rate.
 
 ## Use your own model or chain
 
@@ -130,9 +134,9 @@ The chain is then evaluated as a whole, with the same snippets and report. Plann
 ## Further information
 
 The examples come from [Earnings-21 and Earnings-22](https://github.com/revdotcom/speech-datasets) by Rev
-(CC BY-SA 4.0). They are downloaded and not part of this repository. snaippets itself is available under the
-[MIT licence](LICENSE).
+(CC BY-SA 4.0). Their recordings and transcripts are downloaded and not part of this repository.
+snaippets itself is available under the [MIT licence](LICENSE).
 
 - [AGENTS.md](AGENTS.md): how to work on the code.
-- [Initial specification](docs/2026-12-30-initial-spec.md): written before the code, with ideas for later versions. The
+- [Initial specification](docs/2026-12-30-initial-spec.md): started before the code, with ideas for later versions. The
   module layout has changed since.
