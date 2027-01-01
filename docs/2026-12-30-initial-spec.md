@@ -433,7 +433,8 @@ At the start and end of a recording, the file boundary limits the snippet. The s
 every version.
 
 - **Sentences longer than `max_length`** are divided at the longest pause between two words until every part is short
-  enough. The text is divided at the same place. Without `--all-sentences`, only parts with an error are extracted.
+  enough, including the padding. Equal pauses are decided by the distance to the middle. A single word is never divided,
+  even if the gap it lies in is longer. The text is divided at the same place. Without `--all-sentences`, only parts with an error are extracted.
   References without punctuation are handled by the same rule.
 - **Sentences without a position.** If no word of a sentence was recognised and the remaining gap is shorter than
   0.1 s per word, the sentence is skipped and recorded in `summary.json` with the reason `no_position`. In this case,
