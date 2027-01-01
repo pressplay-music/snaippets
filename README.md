@@ -3,9 +3,8 @@
 **Extract the sentences a speech recogniser gets wrong from long recordings, as labelled audio snippets
 for further analysis.**
 
-> Status: in development. Checking input files and recognising speech work. Finding errors, extracting snippets and the
-> `snaippets` command do not exist yet. See the
-> [implementation plan](docs/2026-12-31-implementation-plan.md).
+> Status: in development. The `snaippets` command works. `--check-reference` and a quality check on real recordings are
+> still missing. See the [implementation plan](docs/2026-12-31-implementation-plan.md).
 
 ## Setup
 
@@ -69,7 +68,7 @@ Every snippet is extracted from both versions, covering the same time range.
 
 ### Optional: exclude likely mistakes in the transcript
 
-If the transcript is wrong, a correct result counts as an error. With `--check-reference`, a second, larger model
+If the transcript is wrong, a correct result counts as an error. With `--check-reference` (not implemented yet), a second, larger model
 transcribes the recordings as well. Errors that both models share are excluded and listed separately. Some words that
 are difficult for both models are excluded too.
 
@@ -94,21 +93,19 @@ snaippets starts with a single model, but it only needs recognised words with th
 connected through a small Python class and is then evaluated as a whole. Chains that can be configured without code,
 and labels such as speaker or type of noise, are planned. See section 15 of the specification.
 
-## Planned usage
+## Usage
 
 ```
-snaippets --audio recordings/ --transcripts transcripts/ --out report/
-
-# optional: --check-reference
-# after 0.1: --enhanced enhanced/  --all-sentences
+uv run snaippets --audio recordings/ --transcripts transcripts/ --out report/
 ```
 
-A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`.
+A recording and its transcript share a file name, for example `call_01.wav` and `call_01.txt`. All options are listed by
+`uv run snaippets --help`.
 
 ```
 report/
-  snippets/0012_original.wav
-  snippets/0013_original.wav
+  snippets/0001_original.wav
+  snippets/0002_original.wav
   metadata.jsonl      texts, errors, labels and positions of each snippet
   summary.json        error rates, settings and versions
   index.html          overview with filters and audio playback

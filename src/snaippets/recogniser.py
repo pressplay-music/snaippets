@@ -1,5 +1,6 @@
 """Speech-to-text backends. The rest of snaippets only knows the Recogniser protocol."""
 
+import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import version
@@ -7,6 +8,8 @@ from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
+
+from snaippets.inputs import InputError
 
 Samples = npt.NDArray[np.float32]
 
@@ -69,9 +72,14 @@ class FasterWhisper:
         import soxr
 
         if self._loaded is None:
+            import ctranslate2
             from faster_whisper import WhisperModel
 
-            self._loaded = WhisperModel(self.model, device="auto", compute_type="default")
+            ctranslate2.set_log_level(logging.ERROR)  # hide hints about hardware and number formats
+            try:
+                self._loaded = WhisperModel(self.model, device="auto", compute_type="default")
+            except ValueError as error:
+                raise InputError([f"model {self.model}: {error}"]) from error
         if sample_rate != self.SAMPLE_RATE:
             samples = soxr.resample(samples, sample_rate, self.SAMPLE_RATE)
         segments, _ = self._loaded.transcribe(samples, **self.OPTIONS)

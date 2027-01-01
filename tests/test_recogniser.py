@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from snaippets.inputs import InputError
 from snaippets.recogniser import FasterWhisper, Transcript, Word, join_pieces
 
 
@@ -24,3 +25,8 @@ def test_identity_differs_between_models_and_needs_no_model():
 def test_real_model_accepts_any_sample_rate():
     samples = np.random.default_rng(0).uniform(-0.01, 0.01, 2 * 44100).astype(np.float32)
     assert isinstance(FasterWhisper("tiny.en").transcribe(samples, 44100), Transcript)
+
+
+def test_unknown_model_name_is_an_input_problem():
+    with pytest.raises(InputError, match="no-such-model"):
+        FasterWhisper("no-such-model").transcribe(np.zeros(16000, dtype=np.float32), 16000)

@@ -93,12 +93,12 @@ The order of work for version 0.1. What the tool does is defined in the specific
 
 **Files:** `src/snaippets/pipeline.py`, `src/snaippets/cli.py`, `tests/test_end_to_end.py`
 
-**Produces:** `run(audio, transcripts, out, recogniser, *, checker=None, padding=0.5, max_length=30.0, ignore_stutters=True, cache_dir=...) -> dict` (the summary)
+**Produces:** `run(audio, transcripts, out, recogniser, *, padding=0.5, max_length=30.0, ignore_stutters=True, cache_dir=None, progress=...) -> dict` (the summary)
 
 **Command:** `snaippets --audio DIR --transcripts DIR --out DIR [--model small.en] [--padding 0.5] [--max-length 30] [--count-stutters] [--no-cache]`
 
-- [ ] Tests with a fake recogniser: full run with errors; run without errors exits 0 and writes a valid report; silent recording; wrong transcript warns; mostly single-sentence files warn; non-empty `--out` exits 2 and is left untouched; a failure halfway leaves no output folder; IDs are ordered by recording and start time; changing the padding makes no recogniser call
-- [ ] Implement, writing to a temporary folder beside the target and renaming it at the end
+- [x] Tests with a fake recogniser: full run with errors; run without errors exits 0 and writes a valid report; silent recording; wrong transcript warns; mostly single-sentence files warn; non-empty `--out` exits 2 and is left untouched; a failure halfway leaves no output folder; IDs are ordered by recording and start time; changing the padding makes no recogniser call
+- [x] Implement, writing to a temporary folder beside the target and renaming it at the end
 
 ### Task 7: Real example and quality check
 

@@ -17,6 +17,9 @@ dependencies = [
     "whisper-normalizer>=1.1.1,<2",
 ]
 
+[project.scripts]
+snaippets = "snaippets.cli:main"
+
 [dependency-groups]
 dev = ["datasets>=4", "mypy>=1.13", "pytest>=8", "ruff>=0.8"]
 
@@ -43,5 +46,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["faster_whisper.*", "sentencex.*", "soundfile.*", "soxr.*", "whisper_normalizer.*"]
+module = ["ctranslate2.*", "faster_whisper.*", "sentencex.*", "soundfile.*", "soxr.*", "whisper_normalizer.*"]
 ignore_missing_imports = true
